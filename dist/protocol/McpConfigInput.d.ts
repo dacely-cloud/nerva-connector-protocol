@@ -1,10 +1,11 @@
+import { type McpConfigOAuthOptions } from "./McpConfigOAuth.js";
 /** Saved device configuration and pasted configuration use the same finite bounds. */
 export declare const McpConfigLimits: {
     readonly Servers: 4;
     readonly Bytes: 65536;
     readonly TimeoutMs: 3600000;
 };
-export declare const McpConfigVersions: readonly ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+export declare const McpConfigVersions: readonly ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 export type McpConfigVersion = (typeof McpConfigVersions)[number];
 export interface McpConfigTimeouts {
     readonly startup?: number;
@@ -13,7 +14,7 @@ export interface McpConfigTimeouts {
 }
 interface McpConfigSettings {
     readonly protocolVersion?: McpConfigVersion;
-    readonly protocol?: 'legacy';
+    readonly protocol?: "legacy";
     readonly enabled?: boolean;
     readonly disabled?: boolean;
     readonly timeout?: McpConfigTimeouts;
@@ -25,16 +26,16 @@ export interface McpConfigStdio extends McpConfigSettings {
     readonly cwd?: string;
 }
 export declare const McpConfigTransport: {
-    readonly Http: 'http';
-    readonly Sse: 'sse';
-    readonly Socket: 'ws';
+    readonly Http: "http";
+    readonly Sse: "sse";
+    readonly Socket: "ws";
 };
 export type McpConfigTransport = (typeof McpConfigTransport)[keyof typeof McpConfigTransport];
 export interface McpConfigNetwork extends McpConfigSettings {
     readonly url: string;
     readonly transport?: McpConfigTransport;
     readonly headers?: Readonly<Record<string, string>>;
-    readonly oauth?: true;
+    readonly oauth?: true | McpConfigOAuthOptions;
     readonly protocols?: readonly string[];
 }
 export type McpConfigServer = McpConfigStdio | McpConfigNetwork;
