@@ -6,7 +6,8 @@ import { McpConfigHeaderEnvironment } from './McpConfigHeaderEnvironment.js';
 import { McpConfigOAuth, McpOAuthClientAuth, } from './McpConfigOAuth.js';
 /** Saved device configuration and pasted configuration use the same finite bounds. */
 export const McpConfigLimits = {
-    Servers: 4,
+    /** Definitions in one catalog, independent of concurrent runtime admissions. */
+    Servers: 64,
     Tools: 1024,
     Bytes: 65536,
     TimeoutMs: 3600000,

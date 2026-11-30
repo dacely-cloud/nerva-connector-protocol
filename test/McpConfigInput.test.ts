@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { McpConfigInput, type McpConfigEntries } from '../dist/protocol/McpConfigInput.js';
+import { McpConfigInput, McpConfigLimits, type McpConfigEntries, type McpConfigStdio } from '../dist/protocol/McpConfigInput.js';
 
 // The output is safe to re-import from the same mcpServers envelope an older Connector reads.
 test('normalizes a portable catalog and keeps argv, credentials and effective per-server policy', (): void => {
@@ -232,6 +232,25 @@ test('imports exact tool restrictions from Copilot for every transport', (): voi
         },
     );
     assert.throws((): readonly string[] | undefined => McpConfigInput.toolAllowlist(['*', '']));
+});
+
+test('imports a full bounded catalog without starting its servers', (): void => {
+    const entries: McpConfigEntries = Object.fromEntries(
+        Array.from({ length: McpConfigLimits.Servers }, (_, index: number): [string, McpConfigStdio] =>
+            ['server-' + index.toString(), { command: 'node' }],
+        ),
+    );
+    assert.deepEqual(
+        McpConfigInput.read({ mcp: { servers: entries, timeout: { startup: 2000 } } }),
+        Object.fromEntries(
+            Object.keys(entries).map((id: string): [string, McpConfigStdio] => [
+                id, { command: 'node', timeout: { startup: 2000 } },
+            ]),
+        ),
+    );
+    assert.throws((): McpConfigEntries =>
+        McpConfigInput.read({ mcpServers: { ...entries, overflow: { command: 'node' } } }),
+    );
 });
 
 test('preserves envFile only on local MCP entries', (): void => {

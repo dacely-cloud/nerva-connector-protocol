@@ -1,7 +1,8 @@
 import { type McpConfigOAuthOptions } from './McpConfigOAuth.js';
 /** Saved device configuration and pasted configuration use the same finite bounds. */
 export declare const McpConfigLimits: {
-    readonly Servers: 4;
+    /** Definitions in one catalog, independent of concurrent runtime admissions. */
+    readonly Servers: 64;
     readonly Tools: 1024;
     readonly Bytes: 65536;
     readonly TimeoutMs: 3600000;
