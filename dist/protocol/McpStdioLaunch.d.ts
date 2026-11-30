@@ -1,4 +1,4 @@
-import { ConnectorHostPlatform } from "./ConnectorHost.js";
+import { ConnectorHostPlatform } from './ConnectorHost.js';
 /** Stdio configuration uses an argument vector and never evaluates shell code. */
 export interface McpStdioFields {
     readonly command: string;
