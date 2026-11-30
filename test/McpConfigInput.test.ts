@@ -209,3 +209,20 @@ test('rejects credentials, conflicting settings and invalid public OAuth redirec
         );
     }
 });
+
+test('preserves envFile only on local MCP entries', (): void => {
+    const envFile: string = '${workspaceFolder}/.env';
+    assert.deepEqual(
+        McpConfigInput.read({
+            servers: { app: { type: 'stdio', command: 'node', envFile } },
+        }),
+        {
+            app: { command: 'node', envFile },
+        },
+    );
+    assert.throws((): McpConfigEntries =>
+        McpConfigInput.read({
+            servers: { app: { url: 'https://example.invalid/mcp', envFile } },
+        }),
+    );
+});

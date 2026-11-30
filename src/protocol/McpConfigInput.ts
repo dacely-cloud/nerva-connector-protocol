@@ -44,6 +44,7 @@ export interface McpConfigStdio extends McpConfigSettings {
     readonly command: string;
     readonly args?: readonly string[];
     readonly env?: Readonly<Record<string, string>>;
+    readonly envFile?: string;
     readonly cwd?: string;
 }
 
@@ -137,6 +138,7 @@ export class McpConfigInput {
             'command',
             'args',
             'env',
+            'envFile',
             'environment',
             'cwd',
             'url',
@@ -188,6 +190,7 @@ export class McpConfigInput {
             command,
             args,
             env,
+            envFile,
             environment,
             cwd,
             headers,
@@ -217,6 +220,11 @@ export class McpConfigInput {
             throw new Error('An MCP stdio server requires an executable');
         }
         const variables: unknown = env ?? environment;
+        const file: string | undefined =
+            envFile === undefined ? undefined : this.#nativeText(envFile, 16384);
+        if (file?.trim() === '') {
+            throw new Error('An MCP environment file requires a path');
+        }
         return {
             command: executable,
             ...(argv.length <= 1
@@ -227,6 +235,7 @@ export class McpConfigInput {
                           .map((item: unknown): string => this.#nativeText(item, 32767, true)),
                   }),
             ...(variables === undefined ? {} : { env: this.#environment(variables) }),
+            ...(file === undefined ? {} : { envFile: file }),
             ...(cwd === undefined ? {} : { cwd: this.#nativeText(cwd, 16384) }),
             ...settings,
         };
@@ -237,7 +246,7 @@ export class McpConfigInput {
         settings: McpConfigSettings,
         oauth: true | McpConfigOAuthOptions | undefined,
     ): McpConfigNetwork {
-        for (const field of ['command', 'args', 'env', 'environment', 'cwd']) {
+        for (const field of ['command', 'args', 'env', 'envFile', 'environment', 'cwd']) {
             if (fields[field] !== undefined) {
                 throw new Error('A connector MCP URL cannot include native executable options');
             }

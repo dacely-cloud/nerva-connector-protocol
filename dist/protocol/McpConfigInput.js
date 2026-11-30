@@ -83,6 +83,7 @@ export class McpConfigInput {
             'command',
             'args',
             'env',
+            'envFile',
             'environment',
             'cwd',
             'url',
@@ -121,7 +122,7 @@ export class McpConfigInput {
             : this.#network(fields, settings, oauth);
     }
     static #stdio(fields, settings, oauth) {
-        const { type, transport, command, args, env, environment, cwd, headers, protocols, } = fields;
+        const { type, transport, command, args, env, envFile, environment, cwd, headers, protocols, } = fields;
         if ((type !== undefined && type !== 'local' && type !== 'stdio') ||
             (transport !== undefined && transport !== 'stdio') ||
             headers !== undefined ||
@@ -144,6 +145,10 @@ export class McpConfigInput {
             throw new Error('An MCP stdio server requires an executable');
         }
         const variables = env ?? environment;
+        const file = envFile === undefined ? undefined : this.#nativeText(envFile, 16384);
+        if (file?.trim() === '') {
+            throw new Error('An MCP environment file requires a path');
+        }
         return {
             command: executable,
             ...(argv.length <= 1
@@ -154,12 +159,13 @@ export class McpConfigInput {
                         .map((item) => this.#nativeText(item, 32767, true)),
                 }),
             ...(variables === undefined ? {} : { env: this.#environment(variables) }),
+            ...(file === undefined ? {} : { envFile: file }),
             ...(cwd === undefined ? {} : { cwd: this.#nativeText(cwd, 16384) }),
             ...settings,
         };
     }
     static #network(fields, settings, oauth) {
-        for (const field of ['command', 'args', 'env', 'environment', 'cwd']) {
+        for (const field of ['command', 'args', 'env', 'envFile', 'environment', 'cwd']) {
             if (fields[field] !== undefined) {
                 throw new Error('A connector MCP URL cannot include native executable options');
             }

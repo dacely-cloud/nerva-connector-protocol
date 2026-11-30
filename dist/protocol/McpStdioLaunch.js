@@ -74,7 +74,33 @@ export class McpStdioLaunch {
     }
     /** Expand once, so text inserted from a path or credential cannot become another reference. */
     static resolve(fields, workspace, readEnvironment) {
-        const path = workspace.platform === ConnectorHostPlatform.Windows ? win32 : posix;
+        const path = this.#path(workspace);
+        const expand = this.#expander(path, workspace, readEnvironment);
+        return {
+            command: expand(fields.command),
+            args: fields.args.map(expand),
+            env: Object.fromEntries(Object.entries(fields.env).map(([name, value]) => [
+                name,
+                expand(value),
+            ])),
+            cwd: fields.cwd === null
+                ? workspace.directory
+                : this.#workingDirectory(path, workspace.directory, expand(fields.cwd)),
+        };
+    }
+    /** Resolve the workspace and inherited variables in a local path with the launch grammar. */
+    static path(value, workspace, readEnvironment) {
+        const path = this.#path(workspace);
+        const expanded = this.#expander(path, workspace, readEnvironment)(value);
+        if (expanded.trim() === '') {
+            throw new Error('The MCP environment file path is empty after expansion');
+        }
+        return this.#workingDirectory(path, workspace.directory, expanded);
+    }
+    static #path(workspace) {
+        return workspace.platform === ConnectorHostPlatform.Windows ? win32 : posix;
+    }
+    static #expander(path, workspace, readEnvironment) {
         const variables = {
             [WorkspaceVariable.Directory]: workspace.directory,
             [WorkspaceVariable.Name]: path.basename(workspace.directory),
@@ -82,7 +108,7 @@ export class McpStdioLaunch {
             [WorkspaceVariable.ShortSeparator]: path.sep,
         };
         const budget = { remaining: this.#maximumBytes };
-        const expand = (value) => {
+        return (value) => {
             let result = '';
             for (const part of this.#parts(value)) {
                 const text = typeof part === 'string'
@@ -100,17 +126,6 @@ export class McpStdioLaunch {
                 result += text;
             }
             return result;
-        };
-        return {
-            command: expand(fields.command),
-            args: fields.args.map(expand),
-            env: Object.fromEntries(Object.entries(fields.env).map(([name, value]) => [
-                name,
-                expand(value),
-            ])),
-            cwd: fields.cwd === null
-                ? workspace.directory
-                : this.#workingDirectory(path, workspace.directory, expand(fields.cwd)),
         };
     }
     static *#parts(value) {

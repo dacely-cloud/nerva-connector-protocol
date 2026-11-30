@@ -129,8 +129,47 @@ export class McpStdioLaunch {
         workspace: McpStdioWorkspace,
         readEnvironment?: McpEnvironmentRead,
     ): McpStdioFields {
-        const path: typeof posix =
-            workspace.platform === ConnectorHostPlatform.Windows ? win32 : posix;
+        const path: typeof posix = this.#path(workspace);
+        const expand: (value: string) => string = this.#expander(path, workspace, readEnvironment);
+        return {
+            command: expand(fields.command),
+            args: fields.args.map(expand),
+            env: Object.fromEntries(
+                Object.entries(fields.env).map(([name, value]): readonly [string, string] => [
+                    name,
+                    expand(value),
+                ]),
+            ),
+            cwd:
+                fields.cwd === null
+                    ? workspace.directory
+                    : this.#workingDirectory(path, workspace.directory, expand(fields.cwd)),
+        };
+    }
+
+    /** Resolve the workspace and inherited variables in a local path with the launch grammar. */
+    public static path(
+        value: string,
+        workspace: McpStdioWorkspace,
+        readEnvironment?: McpEnvironmentRead,
+    ): string {
+        const path: typeof posix = this.#path(workspace);
+        const expanded: string = this.#expander(path, workspace, readEnvironment)(value);
+        if (expanded.trim() === '') {
+            throw new Error('The MCP environment file path is empty after expansion');
+        }
+        return this.#workingDirectory(path, workspace.directory, expanded);
+    }
+
+    static #path(workspace: McpStdioWorkspace): typeof posix {
+        return workspace.platform === ConnectorHostPlatform.Windows ? win32 : posix;
+    }
+
+    static #expander(
+        path: typeof posix,
+        workspace: McpStdioWorkspace,
+        readEnvironment?: McpEnvironmentRead,
+    ): (value: string) => string {
         const variables: Readonly<Record<WorkspaceVariable, string>> = {
             [WorkspaceVariable.Directory]: workspace.directory,
             [WorkspaceVariable.Name]: path.basename(workspace.directory),
@@ -138,7 +177,7 @@ export class McpStdioLaunch {
             [WorkspaceVariable.ShortSeparator]: path.sep,
         };
         const budget: ExpansionBudget = { remaining: this.#maximumBytes };
-        const expand: (value: string) => string = (value: string): string => {
+        return (value: string): string => {
             let result: string = '';
             for (const part of this.#parts(value)) {
                 const text: string | undefined =
@@ -161,20 +200,6 @@ export class McpStdioLaunch {
                 result += text;
             }
             return result;
-        };
-        return {
-            command: expand(fields.command),
-            args: fields.args.map(expand),
-            env: Object.fromEntries(
-                Object.entries(fields.env).map(([name, value]): readonly [string, string] => [
-                    name,
-                    expand(value),
-                ]),
-            ),
-            cwd:
-                fields.cwd === null
-                    ? workspace.directory
-                    : this.#workingDirectory(path, workspace.directory, expand(fields.cwd)),
         };
     }
 

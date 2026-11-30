@@ -23,6 +23,7 @@ export interface McpConfigStdio extends McpConfigSettings {
     readonly command: string;
     readonly args?: readonly string[];
     readonly env?: Readonly<Record<string, string>>;
+    readonly envFile?: string;
     readonly cwd?: string;
 }
 export declare const McpConfigTransport: {

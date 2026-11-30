@@ -28,4 +28,6 @@ export declare class McpStdioLaunch {
     static readDeviceEnvelope(envelope: McpStdioFields): McpStdioDeviceLaunch;
     /** Expand once, so text inserted from a path or credential cannot become another reference. */
     static resolve(fields: McpStdioFields, workspace: McpStdioWorkspace, readEnvironment?: McpEnvironmentRead): McpStdioFields;
+    /** Resolve the workspace and inherited variables in a local path with the launch grammar. */
+    static path(value: string, workspace: McpStdioWorkspace, readEnvironment?: McpEnvironmentRead): string;
 }
