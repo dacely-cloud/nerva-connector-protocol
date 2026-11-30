@@ -1,7 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { ExecutionMachineBoundary as Boundary } from '../execution/ExecutionMachineBoundary.js';
-/** Validate public client settings consistently in imported catalogs and sign-in commands. */
+export const McpOAuthClientAuth = {
+    Secret: 'client_secret',
+    Basic: 'client_secret_basic',
+    Post: 'client_secret_post',
+};
+export const McpOAuthGrant = { Code: 'authorization_code', Client: 'client_credentials' };
+/** Validate client settings consistently in imported catalogs and sign-in commands. */
 export class McpConfigOAuth {
     static read(raw) {
         if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -14,9 +20,11 @@ export class McpConfigOAuth {
             'clientMetadataUrl',
             'callbackPort',
             'redirectUri',
+            'clientAuth',
+            'grantType',
         ];
         if (keys.some((key) => !allowed.includes(key))) {
-            throw new Error('Unsupported public OAuth option');
+            throw new Error('Unsupported OAuth option');
         }
         const options = Boundary.record(raw, keys);
         const scope = this.#text(options['scope']);
@@ -53,12 +61,25 @@ export class McpConfigOAuth {
                 throw new Error('Use one OAuth callback port or an exact HTTP IPv4 loopback redirect URI');
             }
         }
+        const clientAuth = Object.values(McpOAuthClientAuth).find((method) => method === options['clientAuth']);
+        const grantType = options['grantType'];
+        if ((options['clientAuth'] !== undefined && clientAuth === undefined) ||
+            (grantType !== undefined &&
+                grantType !== McpOAuthGrant.Code &&
+                grantType !== McpOAuthGrant.Client) ||
+            (clientAuth !== undefined && clientId === undefined) ||
+            (grantType === McpOAuthGrant.Client &&
+                (clientAuth === undefined || port !== undefined || redirectUri !== undefined))) {
+            throw new Error('Invalid pre-registered OAuth client authentication or grant');
+        }
         return {
             ...(scope === undefined ? {} : { scope }),
             ...(clientId === undefined ? {} : { clientId }),
             ...(clientMetadataUrl === undefined ? {} : { clientMetadataUrl }),
             ...(port === undefined ? {} : { callbackPort: port }),
             ...(redirectUri === undefined ? {} : { redirectUri }),
+            ...(clientAuth === undefined ? {} : { clientAuth }),
+            ...(grantType === McpOAuthGrant.Client ? { grantType } : {}),
         };
     }
     /** Convert the documented Copilot CLI scope array to the OAuth scope string. */

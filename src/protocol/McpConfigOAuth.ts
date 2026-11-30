@@ -3,16 +3,28 @@
 
 import { ExecutionMachineBoundary as Boundary } from '../execution/ExecutionMachineBoundary.js';
 
-/** Public sign-in settings. Tokens and client secrets are device-local credentials. */
+export const McpOAuthClientAuth = {
+    Secret: 'client_secret',
+    Basic: 'client_secret_basic',
+    Post: 'client_secret_post',
+} as const;
+export type McpOAuthClientAuth = (typeof McpOAuthClientAuth)[keyof typeof McpOAuthClientAuth];
+
+export const McpOAuthGrant = { Code: 'authorization_code', Client: 'client_credentials' } as const;
+export type McpOAuthGrant = (typeof McpOAuthGrant)[keyof typeof McpOAuthGrant];
+
+/** Sign-in settings. Tokens and client secret values stay on the device. */
 export interface McpConfigOAuthOptions {
     readonly scope?: string;
     readonly clientId?: string;
     readonly clientMetadataUrl?: string;
     readonly callbackPort?: number;
     readonly redirectUri?: string;
+    readonly clientAuth?: McpOAuthClientAuth;
+    readonly grantType?: typeof McpOAuthGrant.Client;
 }
 
-/** Validate public client settings consistently in imported catalogs and sign-in commands. */
+/** Validate client settings consistently in imported catalogs and sign-in commands. */
 export class McpConfigOAuth {
     public static read(raw: unknown): McpConfigOAuthOptions {
         if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -25,9 +37,11 @@ export class McpConfigOAuth {
             'clientMetadataUrl',
             'callbackPort',
             'redirectUri',
+            'clientAuth',
+            'grantType',
         ];
         if (keys.some((key: string): boolean => !allowed.includes(key))) {
-            throw new Error('Unsupported public OAuth option');
+            throw new Error('Unsupported OAuth option');
         }
         const options: Readonly<Record<string, unknown>> = Boundary.record(raw, keys);
         const scope: string | undefined = this.#text(options['scope']);
@@ -73,12 +87,29 @@ export class McpConfigOAuth {
                 );
             }
         }
+        const clientAuth: McpOAuthClientAuth | undefined = Object.values(McpOAuthClientAuth).find(
+            (method: McpOAuthClientAuth): boolean => method === options['clientAuth'],
+        );
+        const grantType: unknown = options['grantType'];
+        if (
+            (options['clientAuth'] !== undefined && clientAuth === undefined) ||
+            (grantType !== undefined &&
+                grantType !== McpOAuthGrant.Code &&
+                grantType !== McpOAuthGrant.Client) ||
+            (clientAuth !== undefined && clientId === undefined) ||
+            (grantType === McpOAuthGrant.Client &&
+                (clientAuth === undefined || port !== undefined || redirectUri !== undefined))
+        ) {
+            throw new Error('Invalid pre-registered OAuth client authentication or grant');
+        }
         return {
             ...(scope === undefined ? {} : { scope }),
             ...(clientId === undefined ? {} : { clientId }),
             ...(clientMetadataUrl === undefined ? {} : { clientMetadataUrl }),
             ...(port === undefined ? {} : { callbackPort: port }),
             ...(redirectUri === undefined ? {} : { redirectUri }),
+            ...(clientAuth === undefined ? {} : { clientAuth }),
+            ...(grantType === McpOAuthGrant.Client ? { grantType } : {}),
         };
     }
 

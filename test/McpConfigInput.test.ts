@@ -144,12 +144,56 @@ test('retains public OAuth settings from editor and CLI catalogs', (): void => {
     assert.deepEqual(McpConfigInput.read({ mcpServers: result }), result);
 });
 
+test('imports confidential sign-in modes without accepting a client secret in the catalog', (): void => {
+    const url: string = 'https://example.invalid/mcp';
+    assert.deepEqual(
+        McpConfigInput.read({
+            mcpServers: {
+                interactive: {
+                    url,
+                    oauth: { clientId: 'registered', clientAuth: 'client_secret_post' },
+                },
+                automation: {
+                    url,
+                    tools: ['*'],
+                    oauthClientId: 'registered',
+                    oauthPublicClient: false,
+                    oauthGrantType: 'client_credentials',
+                },
+            },
+        }),
+        {
+            interactive: {
+                url,
+                oauth: { clientId: 'registered', clientAuth: 'client_secret_post' },
+            },
+            automation: {
+                url,
+                oauth: {
+                    clientId: 'registered',
+                    clientAuth: 'client_secret',
+                    grantType: 'client_credentials',
+                },
+            },
+        },
+    );
+});
+
 test('rejects credentials, conflicting settings and invalid public OAuth redirect options', (): void => {
     const url: string = 'https://example.invalid/mcp';
     for (const options of [
         { oauth: { clientSecret: 'private' } },
-        { oauthClientId: 'client', oauthPublicClient: false },
         { oauthClientId: 'client', oauthGrantType: 'client_credentials' },
+        { oauth: { clientAuth: 'client_secret_post' } },
+        { oauth: { clientId: 'client', clientAuth: 'private_key_jwt' } },
+        {
+            oauth: {
+                clientId: 'client',
+                clientAuth: 'client_secret',
+                grantType: 'client_credentials',
+                callbackPort: 4000,
+            },
+        },
         { oauth: true, oauthClientId: 'client' },
         { oauthClientId: 'client', oauthScopes: ['more than one'] },
         { oauth: { redirectUri: 'https://example.invalid/callback' } },

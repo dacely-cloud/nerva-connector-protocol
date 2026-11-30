@@ -4,7 +4,11 @@
 import { ExecutionMachineBoundary as Machine } from '../execution/ExecutionMachineBoundary.js';
 import { Boundary } from './Boundary.js';
 import { McpConfigHeaderEnvironment } from './McpConfigHeaderEnvironment.js';
-import { McpConfigOAuth, type McpConfigOAuthOptions } from './McpConfigOAuth.js';
+import {
+    McpConfigOAuth,
+    type McpConfigOAuthOptions,
+    McpOAuthClientAuth,
+} from './McpConfigOAuth.js';
 
 /** Saved device configuration and pasted configuration use the same finite bounds. */
 export const McpConfigLimits = {
@@ -339,13 +343,14 @@ export class McpConfigInput {
             if (
                 oauth !== undefined ||
                 oauthClientId === undefined ||
-                (oauthPublicClient !== undefined && oauthPublicClient !== true) ||
-                (oauthGrantType !== undefined && oauthGrantType !== 'authorization_code')
+                (oauthPublicClient !== undefined && typeof oauthPublicClient !== 'boolean')
             ) {
-                throw new Error('Configure one public OAuth authorization-code client');
+                throw new Error('Configure one OAuth client');
             }
             return McpConfigOAuth.read({
                 clientId: oauthClientId,
+                ...(oauthPublicClient === false ? { clientAuth: McpOAuthClientAuth.Secret } : {}),
+                ...(oauthGrantType === undefined ? {} : { grantType: oauthGrantType }),
                 ...(oauthScopes === undefined ? {} : { scope: McpConfigOAuth.scopes(oauthScopes) }),
             });
         }
