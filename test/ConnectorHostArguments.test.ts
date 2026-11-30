@@ -49,6 +49,7 @@ test('private stdio launch leaves credentials unresolved until a device supplies
             command: 'cmd.exe',
             args: [directory + '\\folder with spaces', '${OTHER}', '${input:editor-only}'],
             env: { TOKEN: '${OTHER}', DEFAULT: 'fallback', EMPTY: '' },
+            unsetEnvironment: [],
             cwd: directory + '\\working',
         },
     );
@@ -58,7 +59,47 @@ test('private stdio launch leaves credentials unresolved until a device supplies
                 directory,
                 platform: ConnectorHostPlatform.Windows,
             }),
-        { message: 'A required MCP environment variable is missing on this connector' },
+        {
+            message: 'A required MCP environment variable is missing on this connector',
+        },
+    );
+});
+
+test('device launches preserve removals independently of insertion order and empty strings', (): void => {
+    const fields: McpStdioFields<string | null> = {
+        command: 'node',
+        args: [],
+        env: { Z: '', '1': null, A: null, B: 'text' },
+        cwd: null,
+    };
+    const directory: string = '/fixture';
+    assert.equal(McpStdioLaunch.needsDeviceEnvironment(fields), true);
+    const envelope: McpStdioFields = McpStdioLaunch.deviceEnvelope(fields, directory);
+    assert.equal(Object.hasOwn(envelope.env, 'NERVA_CONNECTOR_MCP_PROGRAM'), false);
+    const shuffled: McpStdioFields = {
+        ...envelope,
+        env: Object.fromEntries(Object.entries(envelope.env).reverse()),
+    };
+    const launch = McpStdioLaunch.readDeviceEnvelope(shuffled);
+    assert.deepEqual(launch, { fields, workspace: directory });
+    assert.deepEqual(
+        McpStdioLaunch.resolve(launch.fields, {
+            directory,
+            platform: ConnectorHostPlatform.Linux,
+        }),
+        {
+            command: 'node',
+            args: [],
+            cwd: directory,
+            env: { Z: '', B: 'text' },
+            unsetEnvironment: ['1', 'A'],
+        },
+    );
+    assert.throws(() =>
+        McpStdioLaunch.readDeviceEnvelope({
+            ...envelope,
+            env: { ...envelope.env, A: 'unexpected' },
+        }),
     );
 });
 

@@ -44,10 +44,13 @@ interface McpConfigSettings {
     readonly tools?: readonly string[];
 }
 
+/** Null explicitly removes an inherited or file-provided environment variable. */
+export type McpConfigEnvironment = Readonly<Record<string, string | null>>;
+
 export interface McpConfigStdio extends McpConfigSettings {
     readonly command: string;
     readonly args?: readonly string[];
-    readonly env?: Readonly<Record<string, string>>;
+    readonly env?: McpConfigEnvironment;
     readonly envFile?: string;
     readonly cwd?: string;
 }
@@ -230,7 +233,7 @@ export class McpConfigInput {
                           .slice(1)
                           .map((item: unknown): string => this.#nativeText(item, 32767, true)),
                   }),
-            ...(variables === undefined ? {} : { env: this.#environment(variables) }),
+            ...(variables === undefined ? {} : { env: this.environment(variables) }),
             ...(file === undefined ? {} : { envFile: file }),
             ...(cwd === undefined ? {} : { cwd: this.#nativeText(cwd, 16384) }),
             ...settings,
@@ -488,12 +491,13 @@ export class McpConfigInput {
         return value;
     }
 
-    static #environment(raw: unknown): Readonly<Record<string, string>> {
+    /** Normalize numeric editor values to the strings that native processes receive. */
+    public static environment(raw: unknown): McpConfigEnvironment {
         const fields: Readonly<Record<string, unknown>> = this.#record(raw, 128);
         return Object.fromEntries(
             Object.keys(fields)
                 .sort()
-                .map((key: string): readonly [string, string] => {
+                .map((key: string): readonly [string, string | null] => {
                     if (
                         key.length === 0 ||
                         key.length > 256 ||
@@ -503,7 +507,18 @@ export class McpConfigInput {
                     ) {
                         throw new Error('Invalid MCP environment key');
                     }
-                    return [key, this.#nativeText(fields[key], 32767, true)];
+                    const value: unknown = fields[key];
+                    if (value === null) return [key, null];
+                    return [
+                        key,
+                        this.#nativeText(
+                            typeof value === 'number' && Number.isFinite(value)
+                                ? String(value)
+                                : value,
+                            32767,
+                            true,
+                        ),
+                    ];
                 }),
         );
     }

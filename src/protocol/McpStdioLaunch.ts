@@ -5,10 +5,10 @@ import { posix, win32 } from 'node:path';
 import { ConnectorHostPlatform } from './ConnectorHost.js';
 
 /** Stdio configuration uses an argument vector and never evaluates shell code. */
-export interface McpStdioFields {
+export interface McpStdioFields<Value extends string | null = string> {
     readonly command: string;
     readonly args: readonly string[];
-    readonly env: Readonly<Record<string, string>>;
+    readonly env: Readonly<Record<string, Value>>;
     readonly cwd: string | null;
 }
 
@@ -18,8 +18,12 @@ export interface McpStdioWorkspace {
 }
 
 export interface McpStdioDeviceLaunch {
-    readonly fields: McpStdioFields;
+    readonly fields: McpStdioFields<string | null>;
     readonly workspace: string;
+}
+
+export interface McpStdioResolvedLaunch extends McpStdioFields {
+    readonly unsetEnvironment: readonly string[];
 }
 
 export type McpEnvironmentRead = (name: string) => string | undefined;
@@ -52,18 +56,21 @@ export class McpStdioLaunch {
     public static readonly deviceExecutable: string = 'nerva-connector:mcp-stdio';
     public static readonly envelopeEnvironmentEntries: number = 2;
     static readonly #program: string = 'NERVA_CONNECTOR_MCP_PROGRAM';
+    // Omit the original program key so earlier devices reject envelopes with removals.
+    static readonly #programWithUnset: string = 'NERVA_CONNECTOR_MCP_PROGRAM_WITH_UNSET';
     static readonly #directory: string = 'NERVA_CONNECTOR_MCP_DIRECTORY';
     static readonly #maximumBytes: number = 65536;
 
     /** Test the same grammar used on the device. Ordinary launches can still run on older clients. */
-    public static needsDeviceEnvironment(fields: McpStdioFields): boolean {
-        const values: readonly string[] = [
+    public static needsDeviceEnvironment(fields: McpStdioFields<string | null>): boolean {
+        const values: readonly (string | null)[] = [
             fields.command,
             ...fields.args,
             ...Object.values(fields.env),
             ...(fields.cwd === null ? [] : [fields.cwd]),
         ];
         for (const value of values) {
+            if (value === null) return true;
             for (const part of this.#parts(value)) {
                 if (typeof part !== 'string' && 'name' in part) {
                     return true;
@@ -74,10 +81,20 @@ export class McpStdioLaunch {
     }
 
     /** Keep argv intact and place only unresolved metadata into the already signed native start request. */
-    public static deviceEnvelope(fields: McpStdioFields, workspace: string): McpStdioFields {
+    public static deviceEnvelope(
+        fields: McpStdioFields<string | null>,
+        workspace: string,
+    ): McpStdioFields {
+        const names: readonly string[] = Object.keys(fields.env).sort();
+        // A flag for each sorted name keeps the metadata bounded for long Unicode names.
+        const unset: string = names
+            .map((name: string): string => (fields.env[name] === null ? '1' : '0'))
+            .join('');
+        const removes: boolean = unset.includes('1');
         if (
             Object.hasOwn(fields.env, this.#program) ||
-            Object.hasOwn(fields.env, this.#directory)
+            Object.hasOwn(fields.env, this.#directory) ||
+            (removes && Object.hasOwn(fields.env, this.#programWithUnset))
         ) {
             throw new Error('MCP configuration uses a reserved Connector environment key');
         }
@@ -85,8 +102,15 @@ export class McpStdioLaunch {
             command: this.deviceExecutable,
             args: fields.args,
             env: {
-                ...fields.env,
-                [this.#program]: fields.command,
+                ...Object.fromEntries(
+                    names.map((name: string): readonly [string, string] => [
+                        name,
+                        fields.env[name] ?? '',
+                    ]),
+                ),
+                [removes ? this.#programWithUnset : this.#program]: removes
+                    ? unset + '\n' + fields.command
+                    : fields.command,
                 ...(fields.cwd === null ? {} : { [this.#directory]: fields.cwd }),
             },
             cwd: workspace,
@@ -95,51 +119,73 @@ export class McpStdioLaunch {
 
     /** Decode before authorization of the effective directory. Metadata never reaches the child environment. */
     public static readDeviceEnvelope(envelope: McpStdioFields): McpStdioDeviceLaunch {
-        const command: string | undefined = Object.hasOwn(envelope.env, this.#program)
-            ? envelope.env[this.#program]
-            : undefined;
+        const { [this.#program]: program, [this.#directory]: cwd, ...values } = envelope.env;
+        const extended: string | undefined =
+            program === undefined && Object.hasOwn(values, this.#programWithUnset)
+                ? values[this.#programWithUnset]
+                : undefined;
+        const separator: number = extended?.indexOf('\n') ?? -1;
+        const command: string | undefined = program ?? extended?.slice(separator + 1);
         if (
             envelope.command !== this.deviceExecutable ||
+            envelope.cwd === null ||
             command === undefined ||
-            command === '' ||
-            envelope.cwd === null
+            command === ''
         ) {
             throw new Error('Invalid Connector MCP launch envelope');
         }
+        if (extended === undefined) {
+            return {
+                workspace: envelope.cwd,
+                fields: { command, args: envelope.args, cwd: cwd ?? null, env: values },
+            };
+        }
+        const names: readonly string[] = Object.keys(values)
+            .filter((name: string): boolean => name !== this.#programWithUnset)
+            .sort();
+        const unset: string = extended.slice(0, separator);
+        if (separator !== names.length || !unset.includes('1')) {
+            throw new Error('Invalid Connector MCP environment removals');
+        }
+        const env: McpStdioFields<string | null>['env'] = Object.fromEntries(
+            names.map((name: string, index: number): readonly [string, string | null] => {
+                const value: string = values[name] ?? '';
+                const bit: string | undefined = unset[index];
+                if (bit === '1' && value === '') return [name, null];
+                if (bit === '0') return [name, value];
+                throw new Error('Invalid Connector MCP environment removals');
+            }),
+        );
         return {
             workspace: envelope.cwd,
             fields: {
                 command,
                 args: envelope.args,
-                cwd: Object.hasOwn(envelope.env, this.#directory)
-                    ? (envelope.env[this.#directory] ?? null)
-                    : null,
-                env: Object.fromEntries(
-                    Object.entries(envelope.env).filter(
-                        ([key]): boolean => key !== this.#program && key !== this.#directory,
-                    ),
-                ),
+                cwd: cwd ?? null,
+                env,
             },
         };
     }
 
     /** Expand once, so text inserted from a path or credential cannot become another reference. */
     public static resolve(
-        fields: McpStdioFields,
+        fields: McpStdioFields<string | null>,
         workspace: McpStdioWorkspace,
         readEnvironment?: McpEnvironmentRead,
-    ): McpStdioFields {
+    ): McpStdioResolvedLaunch {
         const path: typeof posix = this.#path(workspace);
         const expand: (value: string) => string = this.#expander(path, workspace, readEnvironment);
+        const env: [string, string][] = [];
+        const unsetEnvironment: string[] = [];
+        for (const [name, value] of Object.entries(fields.env)) {
+            if (value === null) unsetEnvironment.push(name);
+            else env.push([name, expand(value)]);
+        }
         return {
             command: expand(fields.command),
             args: fields.args.map(expand),
-            env: Object.fromEntries(
-                Object.entries(fields.env).map(([name, value]): readonly [string, string] => [
-                    name,
-                    expand(value),
-                ]),
-            ),
+            env: Object.fromEntries(env),
+            unsetEnvironment,
             cwd:
                 fields.cwd === null
                     ? workspace.directory

@@ -23,10 +23,12 @@ interface McpConfigSettings {
     /** A present empty list exposes zero tools. An omitted list exposes all advertised tools. */
     readonly tools?: readonly string[];
 }
+/** Null explicitly removes an inherited or file-provided environment variable. */
+export type McpConfigEnvironment = Readonly<Record<string, string | null>>;
 export interface McpConfigStdio extends McpConfigSettings {
     readonly command: string;
     readonly args?: readonly string[];
-    readonly env?: Readonly<Record<string, string>>;
+    readonly env?: McpConfigEnvironment;
     readonly envFile?: string;
     readonly cwd?: string;
 }
@@ -55,6 +57,8 @@ export declare class McpConfigInput {
     /** Decode Copilot's exact raw tool names. A wildcard selects the whole server catalog. */
     static toolAllowlist(raw: unknown): readonly string[] | undefined;
     static timeouts(raw: unknown): McpConfigTimeouts;
+    /** Normalize numeric editor values to the strings that native processes receive. */
+    static environment(raw: unknown): McpConfigEnvironment;
     static serverId(raw: unknown): string;
 }
 export {};

@@ -154,7 +154,7 @@ export class McpConfigInput {
                         .slice(1)
                         .map((item) => this.#nativeText(item, 32767, true)),
                 }),
-            ...(variables === undefined ? {} : { env: this.#environment(variables) }),
+            ...(variables === undefined ? {} : { env: this.environment(variables) }),
             ...(file === undefined ? {} : { envFile: file }),
             ...(cwd === undefined ? {} : { cwd: this.#nativeText(cwd, 16384) }),
             ...settings,
@@ -355,7 +355,8 @@ export class McpConfigInput {
             throw new Error('Invalid MCP process text');
         return value;
     }
-    static #environment(raw) {
+    /** Normalize numeric editor values to the strings that native processes receive. */
+    static environment(raw) {
         const fields = this.#record(raw, 128);
         return Object.fromEntries(Object.keys(fields)
             .sort()
@@ -367,7 +368,15 @@ export class McpConfigInput {
                 key.includes('\0')) {
                 throw new Error('Invalid MCP environment key');
             }
-            return [key, this.#nativeText(fields[key], 32767, true)];
+            const value = fields[key];
+            if (value === null)
+                return [key, null];
+            return [
+                key,
+                this.#nativeText(typeof value === 'number' && Number.isFinite(value)
+                    ? String(value)
+                    : value, 32767, true),
+            ];
         }));
     }
     static #fields(raw, allowed) {

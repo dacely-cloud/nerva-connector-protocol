@@ -269,3 +269,16 @@ test('preserves envFile only on local MCP entries', (): void => {
         }),
     );
 });
+
+test('normalizes numeric stdio environment values and retains explicit removals', (): void => {
+    assert.deepEqual(
+        McpConfigInput.read({
+            servers: {
+                app: { command: 'node', env: { CLEAR: null, EMPTY: '', PORT: 0, DELTA: -1.25 } },
+            },
+        }),
+        { app: { command: 'node', env: { CLEAR: null, DELTA: '-1.25', EMPTY: '', PORT: '0' } } },
+    );
+    assert.throws(() => McpConfigInput.environment({ INVALID: true }));
+    assert.throws(() => McpConfigInput.environment({ INVALID: Number.POSITIVE_INFINITY }));
+});
