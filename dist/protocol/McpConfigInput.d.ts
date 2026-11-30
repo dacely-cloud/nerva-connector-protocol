@@ -2,6 +2,7 @@ import { type McpConfigOAuthOptions } from './McpConfigOAuth.js';
 /** Saved device configuration and pasted configuration use the same finite bounds. */
 export declare const McpConfigLimits: {
     readonly Servers: 4;
+    readonly Tools: 1024;
     readonly Bytes: 65536;
     readonly TimeoutMs: 3600000;
 };
@@ -18,6 +19,8 @@ interface McpConfigSettings {
     readonly enabled?: boolean;
     readonly disabled?: boolean;
     readonly timeout?: McpConfigTimeouts;
+    /** A present empty list exposes zero tools. An omitted list exposes all advertised tools. */
+    readonly tools?: readonly string[];
 }
 export interface McpConfigStdio extends McpConfigSettings {
     readonly command: string;
@@ -48,6 +51,8 @@ export declare class McpConfigInput {
     /** One existing or pasted definition, without consulting local credentials or starting a process. */
     static server(raw: unknown, defaults?: McpConfigTimeouts): McpConfigServer;
     static url(value: unknown): URL;
+    /** Decode Copilot's exact raw tool names. A wildcard selects the whole server catalog. */
+    static toolAllowlist(raw: unknown): readonly string[] | undefined;
     static timeouts(raw: unknown): McpConfigTimeouts;
     static serverId(raw: unknown): string;
 }

@@ -7,6 +7,7 @@ import { McpConfigOAuth, McpOAuthClientAuth, } from './McpConfigOAuth.js';
 /** Saved device configuration and pasted configuration use the same finite bounds. */
 export const McpConfigLimits = {
     Servers: 4,
+    Tools: 1024,
     Bytes: 65536,
     TimeoutMs: 3600000,
 };
@@ -103,12 +104,6 @@ export class McpConfigInput {
             'codemode',
             'pool',
         ]);
-        if (fields['tools'] !== undefined) {
-            const tools = this.#array(fields['tools'], 1);
-            if (tools.length !== 1 || tools[0] !== '*') {
-                throw new Error('MCP tool allowlists require a runtime that can enforce the selection');
-            }
-        }
         const oauth = this.#oauth(fields);
         if (fields['codemode'] !== undefined) {
             Boundary.boolean(fields['codemode']);
@@ -307,13 +302,29 @@ export class McpConfigInput {
             ...defaults,
             ...this.timeouts(fields['timeout']),
         };
+        const tools = this.toolAllowlist(fields['tools']);
         return {
+            ...(tools === undefined ? {} : { tools }),
             ...(protocolVersion === undefined ? {} : { protocolVersion }),
             ...(protocol === 'legacy' ? { protocol } : {}),
             ...(enabled === undefined ? {} : { enabled }),
             ...(disabled === undefined ? {} : { disabled }),
             ...(Object.keys(timeout).length === 0 ? {} : { timeout }),
         };
+    }
+    /** Decode Copilot's exact raw tool names. A wildcard selects the whole server catalog. */
+    static toolAllowlist(raw) {
+        if (raw === undefined) {
+            return undefined;
+        }
+        const names = new Set(this.#array(raw, McpConfigLimits.Tools).map((entry) => {
+            const name = Machine.text(entry, 256);
+            if (name.length === 0) {
+                throw new Error('Invalid MCP tool name');
+            }
+            return name;
+        }));
+        return names.has('*') ? undefined : Object.freeze(Array.from(names).sort());
     }
     static timeouts(raw) {
         if (raw === undefined)

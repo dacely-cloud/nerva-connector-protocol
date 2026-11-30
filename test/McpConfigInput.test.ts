@@ -202,12 +202,36 @@ test('rejects credentials, conflicting settings and invalid public OAuth redirec
             oauth: { clientId: 'client' },
             headers: { Authorization: 'Bearer private' },
         },
-        { tools: ['read'] },
+        { tools: [false] },
     ]) {
         assert.throws((): McpConfigEntries =>
             McpConfigInput.read({ servers: { item: { url, ...options } } }),
         );
     }
+});
+
+test('imports exact tool restrictions from Copilot for every transport', (): void => {
+    assert.deepEqual(
+        McpConfigInput.read({
+            mcpServers: {
+                local: { command: 'node', tools: ['read.item', 'Read.item', 'read.item'] },
+                http: { url: 'https://example.invalid/mcp', tools: [] },
+                sse: { type: 'sse', url: 'https://example.invalid/events', tools: ['*'] },
+                ws: { type: 'ws', url: 'wss://example.invalid/mcp', tools: ['read.item'] },
+            },
+        }),
+        {
+            local: { command: 'node', tools: ['Read.item', 'read.item'] },
+            http: { url: 'https://example.invalid/mcp', tools: [] },
+            sse: { url: 'https://example.invalid/events', transport: 'sse' },
+            ws: {
+                url: 'wss://example.invalid/mcp',
+                transport: 'ws',
+                tools: ['read.item'],
+            },
+        },
+    );
+    assert.throws((): readonly string[] | undefined => McpConfigInput.toolAllowlist(['*', '']));
 });
 
 test('preserves envFile only on local MCP entries', (): void => {

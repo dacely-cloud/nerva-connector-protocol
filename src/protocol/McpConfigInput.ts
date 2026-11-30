@@ -13,6 +13,7 @@ import {
 /** Saved device configuration and pasted configuration use the same finite bounds. */
 export const McpConfigLimits = {
     Servers: 4,
+    Tools: 1024,
     Bytes: 65536,
     TimeoutMs: 3600000,
 } as const;
@@ -38,6 +39,8 @@ interface McpConfigSettings {
     readonly enabled?: boolean;
     readonly disabled?: boolean;
     readonly timeout?: McpConfigTimeouts;
+    /** A present empty list exposes zero tools. An omitted list exposes all advertised tools. */
+    readonly tools?: readonly string[];
 }
 
 export interface McpConfigStdio extends McpConfigSettings {
@@ -158,14 +161,6 @@ export class McpConfigInput {
             'codemode',
             'pool',
         ]);
-        if (fields['tools'] !== undefined) {
-            const tools: readonly unknown[] = this.#array(fields['tools'], 1);
-            if (tools.length !== 1 || tools[0] !== '*') {
-                throw new Error(
-                    'MCP tool allowlists require a runtime that can enforce the selection',
-                );
-            }
-        }
         const oauth: true | McpConfigOAuthOptions | undefined = this.#oauth(fields);
         if (fields['codemode'] !== undefined) {
             Boundary.boolean(fields['codemode']);
@@ -433,13 +428,32 @@ export class McpConfigInput {
             ...defaults,
             ...this.timeouts(fields['timeout']),
         };
+        const tools: readonly string[] | undefined = this.toolAllowlist(fields['tools']);
         return {
+            ...(tools === undefined ? {} : { tools }),
             ...(protocolVersion === undefined ? {} : { protocolVersion }),
             ...(protocol === 'legacy' ? { protocol } : {}),
             ...(enabled === undefined ? {} : { enabled }),
             ...(disabled === undefined ? {} : { disabled }),
             ...(Object.keys(timeout).length === 0 ? {} : { timeout }),
         };
+    }
+
+    /** Decode Copilot's exact raw tool names. A wildcard selects the whole server catalog. */
+    public static toolAllowlist(raw: unknown): readonly string[] | undefined {
+        if (raw === undefined) {
+            return undefined;
+        }
+        const names: Set<string> = new Set(
+            this.#array(raw, McpConfigLimits.Tools).map((entry: unknown): string => {
+                const name: string = Machine.text(entry, 256);
+                if (name.length === 0) {
+                    throw new Error('Invalid MCP tool name');
+                }
+                return name;
+            }),
+        );
+        return names.has('*') ? undefined : Object.freeze(Array.from(names).sort());
     }
 
     public static timeouts(raw: unknown): McpConfigTimeouts {
