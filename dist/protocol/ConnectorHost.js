@@ -91,6 +91,8 @@ export class ConnectorHostLimits {
     static directoryEntries = 64;
     /** Returned JSON is bounded before signing or journal persistence. */
     static resultBytes = 1048576;
+    /** Longest failure explanation a response may carry. */
+    static reasonLength = 1000;
     /** Double-encoded JSON and composite signatures fit this explicit authenticated host envelope. */
     static frameBytes = 3145728;
     /** No delayed permit may extend its original connection's authority. */

@@ -104,11 +104,21 @@ export interface ConnectorHostSubmission {
     readonly previousSequence: bigint;
     readonly request: ConnectorHostRequest;
 }
-/** Successful JSON text contains exact decimal quantities; failed outcomes expose only a finite code. */
+/** Successful JSON text contains exact decimal quantities; failed outcomes carry a finite code and may explain it. */
 export interface ConnectorHostResponse {
     readonly outcome: ConnectorHostOutcome;
     readonly resultJson: string | null;
     readonly errorCode: ConnectorHostErrorCode | null;
+    /**
+     * Why a failed or indeterminate operation ended as it did, in the connector's own fixed prose.
+     *
+     * @remarks
+     * One line of at most {@link ConnectorHostLimits.reasonLength} characters. It never carries secrets, file contents,
+     * typed text or command lines. Absent from successes and from connectors older than this field.
+     */
+    readonly reason?: string;
+    /** A stable machine identifier of the native cause, such as `keyboard-target-required` or `ENOENT`. */
+    readonly detail?: string;
 }
 /** Sequence counters remain permanent after bounded result compaction. */
 export interface ConnectorHostStatus<Integer extends bigint | string = bigint> {
@@ -207,6 +217,8 @@ export declare class ConnectorHostLimits {
     static readonly directoryEntries: number;
     /** Returned JSON is bounded before signing or journal persistence. */
     static readonly resultBytes: number;
+    /** Longest failure explanation a response may carry. */
+    static readonly reasonLength: number;
     /** Double-encoded JSON and composite signatures fit this explicit authenticated host envelope. */
     static readonly frameBytes: number;
     /** No delayed permit may extend its original connection's authority. */

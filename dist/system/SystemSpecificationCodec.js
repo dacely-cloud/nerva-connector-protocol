@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Boundary } from '../protocol/Boundary.js';
+import { McpServerSummaries } from './McpServerSummary.js';
 import { SystemPlatform, GpuInventoryState, GpuVendor, } from './SystemSpecification.js';
 /** Signed metadata remains untrusted self-reporting; validate every field before presenting or storing it. */
 export class SystemSpecificationCodec {
@@ -18,6 +19,7 @@ export class SystemSpecificationCodec {
             'gpuState',
             'gpus',
             'usage',
+            'mcpServers',
         ]);
         const platform = Object.values(SystemPlatform).find((entry) => entry.valueOf() === value['platform']);
         const gpuState = Object.values(GpuInventoryState).find((entry) => entry.valueOf() === value['gpuState']);
@@ -37,6 +39,9 @@ export class SystemSpecificationCodec {
             throw new Error('Invalid remote system specification');
         }
         const usage = value['usage'] === undefined ? undefined : this.usage(value['usage'], observed, gpus);
+        const mcpServers = value['mcpServers'] === undefined
+            ? undefined
+            : McpServerSummaries.read(value['mcpServers']);
         return Object.freeze({
             observedAtMs: observed.toString(),
             platform,
@@ -49,6 +54,7 @@ export class SystemSpecificationCodec {
             gpuState,
             gpus,
             ...(usage === undefined ? {} : { usage }),
+            ...(mcpServers === undefined ? {} : { mcpServers }),
         });
     }
     /**

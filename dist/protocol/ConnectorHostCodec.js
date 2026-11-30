@@ -82,12 +82,14 @@ export class ConnectorHostCodec {
             request: this.request(value['request']),
         };
     }
-    /** Missing or oversized outcomes never become successful empty results. */
+    /** Missing or oversized outcomes never become successful empty results; only an unsuccessful one is explained. */
     static response(raw) {
         const value = Boundary.record(raw, [
             'outcome',
             'resultJson',
             'errorCode',
+            'reason',
+            'detail',
         ]);
         const outcome = Object.values(ConnectorHostOutcome).find((entry) => entry === value['outcome']);
         const errorCode = value['errorCode'] === null
@@ -96,7 +98,9 @@ export class ConnectorHostCodec {
         if (outcome === undefined ||
             errorCode === undefined ||
             (outcome === ConnectorHostOutcome.Succeeded) !== (value['resultJson'] !== null) ||
-            (outcome === ConnectorHostOutcome.Succeeded) !== (errorCode === null)) {
+            (outcome === ConnectorHostOutcome.Succeeded) !== (errorCode === null) ||
+            (outcome === ConnectorHostOutcome.Succeeded &&
+                (value['reason'] !== undefined || value['detail'] !== undefined))) {
             throw new Error('Invalid host outcome');
         }
         return {
@@ -105,7 +109,54 @@ export class ConnectorHostCodec {
             resultJson: value['resultJson'] === null
                 ? null
                 : ConnectorHostJson.object(value['resultJson'], ConnectorHostLimits.resultBytes),
+            ...(value['reason'] === undefined ? {} : { reason: this.reason(value['reason']) }),
+            ...(value['detail'] === undefined ? {} : { detail: this.detail(value['detail']) }),
         };
+    }
+    /**
+     * One failure explanation: a single well-formed line without control or format characters.
+     *
+     * @throws {Error} When it is empty, longer than {@link ConnectorHostLimits.reasonLength} or not one plain line
+     */
+    static reason(raw) {
+        if (typeof raw !== 'string' ||
+            raw.length === 0 ||
+            raw.length > ConnectorHostLimits.reasonLength ||
+            !raw.isWellFormed() ||
+            /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)) {
+            throw new Error('Invalid host failure reason');
+        }
+        return raw;
+    }
+    /**
+     * One stable machine identifier of a native cause.
+     *
+     * @throws {Error} When it is not 1 to 64 letters, digits, `_`, `.` or `-` starting with a letter or digit
+     */
+    static detail(raw) {
+        if (typeof raw !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/u.test(raw)) {
+            throw new Error('Invalid host failure detail');
+        }
+        return raw;
+    }
+    /**
+     * The exact transcript a response hash commits to.
+     *
+     * @remarks
+     * The device signs a digest of this text and the backend recomputes it, so an explanation cannot be replaced at
+     * the relay. A response without an explanation keeps the original three-member form, so results journaled by
+     * older connectors keep their hashes.
+     */
+    static responseCommitment(value) {
+        return this.encode(value.reason === undefined && value.detail === undefined
+            ? [value.outcome, value.errorCode, value.resultJson]
+            : [
+                value.outcome,
+                value.errorCode,
+                value.resultJson,
+                value.reason ?? null,
+                value.detail ?? null,
+            ]);
     }
     /** Online presence and explicit host consent are independent facts. */
     static status(raw) {

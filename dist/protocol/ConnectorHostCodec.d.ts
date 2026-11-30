@@ -12,8 +12,29 @@ export declare class ConnectorHostCodec {
     static request(raw: unknown): ConnectorHostRequest;
     /** Admission retains the exact observed sequence so a pruned request cannot be executed again. */
     static submission(raw: unknown): ConnectorHostSubmission;
-    /** Missing or oversized outcomes never become successful empty results. */
+    /** Missing or oversized outcomes never become successful empty results; only an unsuccessful one is explained. */
     static response(raw: unknown): ConnectorHostResponse;
+    /**
+     * One failure explanation: a single well-formed line without control or format characters.
+     *
+     * @throws {Error} When it is empty, longer than {@link ConnectorHostLimits.reasonLength} or not one plain line
+     */
+    static reason(raw: unknown): string;
+    /**
+     * One stable machine identifier of a native cause.
+     *
+     * @throws {Error} When it is not 1 to 64 letters, digits, `_`, `.` or `-` starting with a letter or digit
+     */
+    static detail(raw: unknown): string;
+    /**
+     * The exact transcript a response hash commits to.
+     *
+     * @remarks
+     * The device signs a digest of this text and the backend recomputes it, so an explanation cannot be replaced at
+     * the relay. A response without an explanation keeps the original three-member form, so results journaled by
+     * older connectors keep their hashes.
+     */
+    static responseCommitment(value: ConnectorHostResponse): string;
     /** Online presence and explicit host consent are independent facts. */
     static status(raw: unknown): ConnectorHostStatus;
     /** Completed responses belong to the complete retained request. */

@@ -1,3 +1,4 @@
+import type { McpServerSummary } from './McpServerSummary.js';
 /** Platform labels are finite; unsupported platforms cannot masquerade as qualified Linux installations. */
 export declare enum SystemPlatform {
     Linux = "linux",
@@ -65,4 +66,11 @@ export interface SystemSpecification {
     readonly gpus: readonly GpuSpecification[];
     /** Live load from a connector that samples it; absent from older connectors. */
     readonly usage?: SystemUsage;
+    /**
+     * Servers saved in the connector's `/mcp`, by name, transport and enabled state only.
+     *
+     * @remarks
+     * Absent from older connectors and while full computer access, which owns the catalog, is off.
+     */
+    readonly mcpServers?: readonly McpServerSummary[];
 }
