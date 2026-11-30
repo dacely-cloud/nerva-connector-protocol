@@ -22,6 +22,7 @@ interface McpConfigSettings {
     readonly timeout?: McpConfigTimeouts;
     /** A present empty list exposes zero tools. An omitted list exposes all advertised tools. */
     readonly tools?: readonly string[];
+    readonly excludeTools?: readonly string[];
 }
 /** Null explicitly removes an inherited or file-provided environment variable. */
 export type McpConfigEnvironment = Readonly<Record<string, string | null>>;
@@ -47,15 +48,24 @@ export interface McpConfigNetwork extends McpConfigSettings {
 }
 export type McpConfigServer = McpConfigStdio | McpConfigNetwork;
 export type McpConfigEntries = Readonly<Record<string, McpConfigServer>>;
+/** Portable MCP selectors use raw names. Exclusions take precedence. */
+export declare class McpToolSelection {
+    #private;
+    constructor(allow?: readonly string[], exclude?: readonly string[]);
+    get restricted(): boolean;
+    allows(name: string): boolean;
+}
 /** Validate the portable MCP configuration before it is saved or used on a selected device. */
 export declare class McpConfigInput {
     #private;
     static read(raw: unknown, allowEmpty?: boolean): McpConfigEntries;
     /** One existing or pasted definition, without consulting local credentials or starting a process. */
-    static server(raw: unknown, defaults?: McpConfigTimeouts): McpConfigServer;
+    static server(raw: unknown, defaults?: McpConfigTimeouts, timeoutInSeconds?: boolean): McpConfigServer;
     static url(value: unknown): URL;
     /** Decode Copilot's exact raw tool names. A wildcard selects the whole server catalog. */
     static toolAllowlist(raw: unknown): readonly string[] | undefined;
+    /** Settings which omit tools by exact name survive serialization and re-import. */
+    static toolExclusions(raw: unknown): readonly string[] | undefined;
     static timeouts(raw: unknown): McpConfigTimeouts;
     /** Normalize numeric editor values to the strings that native processes receive. */
     static environment(raw: unknown): McpConfigEnvironment;

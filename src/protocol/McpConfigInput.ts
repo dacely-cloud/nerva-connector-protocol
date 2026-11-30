@@ -42,6 +42,7 @@ interface McpConfigSettings {
     readonly timeout?: McpConfigTimeouts;
     /** A present empty list exposes zero tools. An omitted list exposes all advertised tools. */
     readonly tools?: readonly string[];
+    readonly excludeTools?: readonly string[];
 }
 
 /** Null explicitly removes an inherited or file-provided environment variable. */
@@ -73,6 +74,25 @@ export interface McpConfigNetwork extends McpConfigSettings {
 export type McpConfigServer = McpConfigStdio | McpConfigNetwork;
 export type McpConfigEntries = Readonly<Record<string, McpConfigServer>>;
 
+/** Portable MCP selectors use raw names. Exclusions take precedence. */
+export class McpToolSelection {
+    readonly #allow: ReadonlySet<string> | undefined;
+    readonly #exclude: ReadonlySet<string>;
+
+    public constructor(allow?: readonly string[], exclude?: readonly string[]) {
+        this.#allow = allow === undefined ? undefined : new Set(allow);
+        this.#exclude = new Set(exclude);
+    }
+
+    public get restricted(): boolean {
+        return this.#allow !== undefined || this.#exclude.size > 0;
+    }
+
+    public allows(name: string): boolean {
+        return (this.#allow?.has(name) ?? true) && !this.#exclude.has(name);
+    }
+}
+
 /** Validate the portable MCP configuration before it is saved or used on a selected device. */
 export class McpConfigInput {
     public static read(raw: unknown, allowEmpty: boolean = false): McpConfigEntries {
@@ -80,15 +100,18 @@ export class McpConfigInput {
             'mcpServers',
             'servers',
             'mcp',
+            'context_servers',
+            'context_server_timeout',
             '$schema',
         ]);
         const catalogs: readonly unknown[] = [
             root['mcpServers'],
             root['servers'],
             root['mcp'],
+            root['context_servers'],
         ].filter((value: unknown): boolean => value !== undefined);
         if (catalogs.length !== 1) {
-            throw new Error('Provide one MCP server catalog: mcpServers, servers, or mcp');
+            throw new Error('Provide one MCP server catalog');
         }
         if (root['$schema'] !== undefined) {
             Machine.text(root['$schema'], 4096);
@@ -97,7 +120,13 @@ export class McpConfigInput {
             catalogs[0],
             McpConfigLimits.Servers,
         );
-        let timeout: McpConfigTimeouts = {};
+        const zed: boolean = root['context_servers'] !== undefined;
+        const zedTimeout: unknown = root['context_server_timeout'];
+        if (!zed && zedTimeout !== undefined) {
+            throw new Error('context_server_timeout requires a context_servers catalog');
+        }
+        let timeout: McpConfigTimeouts =
+            zedTimeout === undefined ? {} : this.timeouts(this.#zedTimeout(zedTimeout));
         if (root['mcp'] !== undefined && this.#nested(catalog['servers'])) {
             const mcp: Readonly<Record<string, unknown>> = this.#fields(catalog, [
                 'servers',
@@ -113,7 +142,7 @@ export class McpConfigInput {
             Object.entries(catalog).map(
                 ([id, rawServer]: [string, unknown]): readonly [string, McpConfigServer] => [
                     this.serverId(id),
-                    this.server(rawServer, timeout),
+                    this.server(rawServer, timeout, zed),
                 ],
             ),
         );
@@ -138,7 +167,11 @@ export class McpConfigInput {
     }
 
     /** One existing or pasted definition, without consulting local credentials or starting a process. */
-    public static server(raw: unknown, defaults: McpConfigTimeouts = {}): McpConfigServer {
+    public static server(
+        raw: unknown,
+        defaults: McpConfigTimeouts = {},
+        timeoutInSeconds: boolean = false,
+    ): McpConfigServer {
         const fields: Readonly<Record<string, unknown>> = this.#fields(raw, [
             'type',
             'transport',
@@ -149,6 +182,7 @@ export class McpConfigInput {
             'environment',
             'cwd',
             'url',
+            'httpUrl',
             'headers',
             'protocolVersion',
             'protocol',
@@ -161,6 +195,10 @@ export class McpConfigInput {
             'oauthPublicClient',
             'oauthGrantType',
             'tools',
+            'includeTools',
+            'excludeTools',
+            'description',
+            'trust',
             'protocols',
             'codemode',
             'pool',
@@ -172,7 +210,31 @@ export class McpConfigInput {
         if (fields['pool'] !== undefined && fields['pool'] !== false) {
             throw new Error('MCP configuration requests connection sharing across workspaces');
         }
-        const settings: McpConfigSettings = this.#settings(fields, defaults);
+        if (fields['trust'] !== undefined) {
+            Boundary.boolean(fields['trust']);
+        }
+        if (fields['description'] !== undefined) {
+            Machine.data(fields['description'], 4096);
+        }
+        const settings: McpConfigSettings = this.#settings(fields, defaults, timeoutInSeconds);
+        if (fields['httpUrl'] !== undefined) {
+            // Gemini gives Streamable HTTP precedence over SSE and stdio.
+            const transport: McpConfigTransport | undefined = this.#transport(fields['transport']);
+            if (transport !== undefined && transport !== McpConfigTransport.Http) {
+                throw new Error('httpUrl requires Streamable HTTP');
+            }
+            return this.#network(
+                {
+                    url: fields['httpUrl'],
+                    transport: McpConfigTransport.Http,
+                    type: fields['type'],
+                    headers: fields['headers'],
+                    protocols: fields['protocols'],
+                },
+                settings,
+                oauth,
+            );
+        }
         return fields['url'] === undefined
             ? this.#stdio(fields, settings, oauth)
             : this.#network(fields, settings, oauth);
@@ -399,6 +461,7 @@ export class McpConfigInput {
     static #settings(
         fields: Readonly<Record<string, unknown>>,
         defaults: McpConfigTimeouts,
+        timeoutInSeconds: boolean,
     ): McpConfigSettings {
         const protocol: unknown = fields['protocol'];
         const version: McpConfigVersion | undefined =
@@ -428,13 +491,26 @@ export class McpConfigInput {
         }
         const protocolVersion: McpConfigVersion | undefined =
             protocol === modern ? modern : version;
+        const rawTimeout: unknown = fields['timeout'];
         const timeout: McpConfigTimeouts = {
             ...defaults,
-            ...this.timeouts(fields['timeout']),
+            ...this.timeouts(
+                timeoutInSeconds && rawTimeout !== undefined
+                    ? this.#zedTimeout(rawTimeout)
+                    : rawTimeout,
+            ),
         };
-        const tools: readonly string[] | undefined = this.toolAllowlist(fields['tools']);
+        const exact: readonly string[] | undefined = this.#toolNames(fields['includeTools']);
+        if (exact !== undefined && (fields['tools'] !== undefined || exact.includes('*'))) {
+            throw new Error('Configure one exact MCP tool allowlist');
+        }
+        const tools: readonly string[] | undefined = exact ?? this.toolAllowlist(fields['tools']);
+        const excludeTools: readonly string[] | undefined = this.toolExclusions(
+            fields['excludeTools'],
+        );
         return {
             ...(tools === undefined ? {} : { tools }),
+            ...(excludeTools === undefined ? {} : { excludeTools }),
             ...(protocolVersion === undefined ? {} : { protocolVersion }),
             ...(protocol === 'legacy' ? { protocol } : {}),
             ...(enabled === undefined ? {} : { enabled }),
@@ -445,6 +521,17 @@ export class McpConfigInput {
 
     /** Decode Copilot's exact raw tool names. A wildcard selects the whole server catalog. */
     public static toolAllowlist(raw: unknown): readonly string[] | undefined {
+        const names: readonly string[] | undefined = this.#toolNames(raw);
+        return names?.includes('*') === true ? undefined : names;
+    }
+
+    /** Settings which omit tools by exact name survive serialization and re-import. */
+    public static toolExclusions(raw: unknown): readonly string[] | undefined {
+        const names: readonly string[] | undefined = this.#toolNames(raw);
+        return names?.length === 0 ? undefined : names;
+    }
+
+    static #toolNames(raw: unknown): readonly string[] | undefined {
         if (raw === undefined) {
             return undefined;
         }
@@ -457,7 +544,11 @@ export class McpConfigInput {
                 return name;
             }),
         );
-        return names.has('*') ? undefined : Object.freeze(Array.from(names).sort());
+        return Object.freeze(Array.from(names).sort());
+    }
+
+    static #zedTimeout(raw: unknown): number {
+        return Math.min(600, Machine.count(raw, 1, Number.MAX_SAFE_INTEGER)) * 1000;
     }
 
     public static timeouts(raw: unknown): McpConfigTimeouts {

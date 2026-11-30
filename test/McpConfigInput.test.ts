@@ -3,7 +3,13 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { McpConfigInput, McpConfigLimits, type McpConfigEntries, type McpConfigStdio } from '../dist/protocol/McpConfigInput.js';
+import {
+    McpConfigInput,
+    McpConfigLimits,
+    type McpConfigEntries,
+    type McpConfigServer,
+    type McpConfigStdio,
+} from '../dist/protocol/McpConfigInput.js';
 
 // The output is safe to re-import from the same mcpServers envelope an older Connector reads.
 test('normalizes a portable catalog and keeps argv, credentials and effective per-server policy', (): void => {
@@ -236,15 +242,20 @@ test('imports exact tool restrictions from Copilot for every transport', (): voi
 
 test('imports a full bounded catalog without starting its servers', (): void => {
     const entries: McpConfigEntries = Object.fromEntries(
-        Array.from({ length: McpConfigLimits.Servers }, (_, index: number): [string, McpConfigStdio] =>
-            ['server-' + index.toString(), { command: 'node' }],
+        Array.from(
+            { length: McpConfigLimits.Servers },
+            (_, index: number): [string, McpConfigStdio] => [
+                'server-' + index.toString(),
+                { command: 'node' },
+            ],
         ),
     );
     assert.deepEqual(
         McpConfigInput.read({ mcp: { servers: entries, timeout: { startup: 2000 } } }),
         Object.fromEntries(
             Object.keys(entries).map((id: string): [string, McpConfigStdio] => [
-                id, { command: 'node', timeout: { startup: 2000 } },
+                id,
+                { command: 'node', timeout: { startup: 2000 } },
             ]),
         ),
     );
@@ -281,4 +292,61 @@ test('normalizes numeric stdio environment values and retains explicit removals'
     );
     assert.throws(() => McpConfigInput.environment({ INVALID: true }));
     assert.throws(() => McpConfigInput.environment({ INVALID: Number.POSITIVE_INFINITY }));
+});
+
+test('imports Zed custom servers with default and per-server timeout seconds', (): void => {
+    assert.deepEqual(
+        McpConfigInput.read({
+            context_server_timeout: 30,
+            context_servers: {
+                local: { command: 'node', args: ['server.js'], enabled: false },
+                remote: { url: 'https://example.invalid/mcp', timeout: 2 },
+            },
+        }),
+        {
+            local: {
+                command: 'node',
+                args: ['server.js'],
+                enabled: false,
+                timeout: { catalog: 30000, execution: 30000 },
+            },
+            remote: {
+                url: 'https://example.invalid/mcp',
+                timeout: { catalog: 2000, execution: 2000 },
+            },
+        },
+    );
+    assert.throws(() =>
+        McpConfigInput.read({
+            context_server_timeout: 30,
+            servers: { local: { command: 'node' } },
+        }),
+    );
+});
+
+test('imports Gemini Streamable HTTP without activating unused transport or approval settings', (): void => {
+    const entry: McpConfigServer = McpConfigInput.server({
+        httpUrl: 'https://example.invalid/mcp',
+        url: 'https://example.invalid/sse',
+        command: 'unused-command',
+        headers: { 'X-Fixture': 'present' },
+        timeout: 3000,
+        trust: true,
+        description: 'Fixture description',
+        includeTools: ['inspect', 'remove'],
+        excludeTools: ['remove', 'remove'],
+    });
+    assert.deepEqual(entry, {
+        url: 'https://example.invalid/mcp',
+        transport: 'http',
+        headers: { 'x-fixture': 'present' },
+        timeout: { catalog: 3000, execution: 3000 },
+        tools: ['inspect', 'remove'],
+        excludeTools: ['remove'],
+    });
+    assert.deepEqual(McpConfigInput.server(entry), entry);
+    assert.throws(() =>
+        McpConfigInput.server({ httpUrl: 'https://example.invalid/mcp', transport: 'sse' }),
+    );
+    assert.throws(() => McpConfigInput.server({ command: 'node', includeTools: ['*'] }));
 });
