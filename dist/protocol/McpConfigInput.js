@@ -6,10 +6,11 @@ import { McpConfigHeaderEnvironment } from './McpConfigHeaderEnvironment.js';
 import { McpConfigCodex } from './McpConfigCodex.js';
 import { McpStdioEnvironment } from './McpStdioEnvironment.js';
 import { McpConfigOAuth, McpOAuthClientAuth, } from './McpConfigOAuth.js';
+import { McpServerName } from './McpServerName.js';
 /** Saved device configuration and pasted configuration use the same finite bounds. */
 export const McpConfigLimits = {
     /** Definitions in one catalog, independent of concurrent runtime admissions. */
-    Servers: 64,
+    Servers: McpServerName.catalogLimit,
     Tools: 1024,
     Bytes: 65536,
     TimeoutMs: 3600000,
@@ -494,9 +495,6 @@ export class McpConfigInput {
         });
     }
     static serverId(raw) {
-        if (typeof raw !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u.test(raw)) {
-            throw new Error('MCP server names must use up to 64 letters, numbers, hyphens or underscores');
-        }
-        return raw;
+        return McpServerName.read(raw);
     }
 }

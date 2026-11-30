@@ -1,4 +1,4 @@
-import { type McpConfigEntries } from '../protocol/McpConfigInput.js';
+import type { McpConfigEntries } from '../protocol/McpConfigInput.js';
 /** How a saved MCP server is reached. */
 export declare const McpServerTransport: {
     /** A program the connector starts, speaking MCP over its standard input and output. */
@@ -30,7 +30,7 @@ export declare class McpServerSummaries {
     /**
      * The summary of a validated catalog, ordered by name.
      *
-     * @param entries - Servers read by {@link McpConfigInput.read}
+     * @param entries - Servers read by `McpConfigInput.read`
      * @returns One summary per server
      */
     static of(entries: McpConfigEntries): readonly McpServerSummary[];

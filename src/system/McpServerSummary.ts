@@ -2,13 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
 import { Boundary } from '../protocol/Boundary.js';
-import {
-    McpConfigInput,
-    McpConfigLimits,
-    McpConfigTransport,
-    type McpConfigEntries,
-    type McpConfigServer,
-} from '../protocol/McpConfigInput.js';
+import type { McpConfigEntries, McpConfigServer } from '../protocol/McpConfigInput.js';
+import { McpServerName } from '../protocol/McpServerName.js';
 
 /** How a saved MCP server is reached. */
 export const McpServerTransport = {
@@ -43,7 +38,7 @@ export class McpServerSummaries {
     /**
      * The summary of a validated catalog, ordered by name.
      *
-     * @param entries - Servers read by {@link McpConfigInput.read}
+     * @param entries - Servers read by `McpConfigInput.read`
      * @returns One summary per server
      */
     public static of(entries: McpConfigEntries): readonly McpServerSummary[] {
@@ -69,26 +64,29 @@ export class McpServerSummaries {
      */
     public static read(raw: unknown): readonly McpServerSummary[] {
         const servers: readonly McpServerSummary[] = Object.freeze(
-            Boundary.array(raw, McpConfigLimits.Servers).map((entry: unknown): McpServerSummary => {
-                const value: Readonly<Record<string, unknown>> = Boundary.record(entry, [
-                    'name',
-                    'transport',
-                    'enabled',
-                ]);
-                const transport: McpServerTransport | undefined = Object.values(
-                    McpServerTransport,
-                ).find(
-                    (candidate: McpServerTransport): boolean => candidate === value['transport'],
-                );
-                if (transport === undefined) {
-                    throw new Error('Unsupported MCP server transport');
-                }
-                return Object.freeze({
-                    name: McpConfigInput.serverId(value['name']),
-                    transport,
-                    enabled: Boundary.boolean(value['enabled']),
-                });
-            }),
+            Boundary.array(raw, McpServerName.catalogLimit).map(
+                (entry: unknown): McpServerSummary => {
+                    const value: Readonly<Record<string, unknown>> = Boundary.record(entry, [
+                        'name',
+                        'transport',
+                        'enabled',
+                    ]);
+                    const transport: McpServerTransport | undefined = Object.values(
+                        McpServerTransport,
+                    ).find(
+                        (candidate: McpServerTransport): boolean =>
+                            candidate === value['transport'],
+                    );
+                    if (transport === undefined) {
+                        throw new Error('Unsupported MCP server transport');
+                    }
+                    return Object.freeze({
+                        name: McpServerName.read(value['name']),
+                        transport,
+                        enabled: Boundary.boolean(value['enabled']),
+                    });
+                },
+            ),
         );
         if (
             new Set(servers.map((server: McpServerSummary): string => server.name)).size !==
@@ -103,10 +101,10 @@ export class McpServerSummaries {
         if ('command' in server) {
             return McpServerTransport.Stdio;
         }
-        if (server.transport === McpConfigTransport.Sse) {
+        if (server.transport === 'sse') {
             return McpServerTransport.Sse;
         }
-        return server.transport === McpConfigTransport.Socket || /^wss?:/iu.test(server.url)
+        return server.transport === 'ws' || /^wss?:/iu.test(server.url)
             ? McpServerTransport.WebSocket
             : McpServerTransport.Http;
     }

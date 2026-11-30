@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Boundary } from '../protocol/Boundary.js';
-import { McpConfigInput, McpConfigLimits, McpConfigTransport, } from '../protocol/McpConfigInput.js';
+import { McpServerName } from '../protocol/McpServerName.js';
 /** How a saved MCP server is reached. */
 export const McpServerTransport = {
     /** A program the connector starts, speaking MCP over its standard input and output. */
@@ -18,7 +18,7 @@ export class McpServerSummaries {
     /**
      * The summary of a validated catalog, ordered by name.
      *
-     * @param entries - Servers read by {@link McpConfigInput.read}
+     * @param entries - Servers read by `McpConfigInput.read`
      * @returns One summary per server
      */
     static of(entries) {
@@ -36,7 +36,7 @@ export class McpServerSummaries {
      * @throws {Error} When an entry is malformed, a name repeats or the list exceeds the catalog bound
      */
     static read(raw) {
-        const servers = Object.freeze(Boundary.array(raw, McpConfigLimits.Servers).map((entry) => {
+        const servers = Object.freeze(Boundary.array(raw, McpServerName.catalogLimit).map((entry) => {
             const value = Boundary.record(entry, [
                 'name',
                 'transport',
@@ -47,7 +47,7 @@ export class McpServerSummaries {
                 throw new Error('Unsupported MCP server transport');
             }
             return Object.freeze({
-                name: McpConfigInput.serverId(value['name']),
+                name: McpServerName.read(value['name']),
                 transport,
                 enabled: Boundary.boolean(value['enabled']),
             });
@@ -62,10 +62,10 @@ export class McpServerSummaries {
         if ('command' in server) {
             return McpServerTransport.Stdio;
         }
-        if (server.transport === McpConfigTransport.Sse) {
+        if (server.transport === 'sse') {
             return McpServerTransport.Sse;
         }
-        return server.transport === McpConfigTransport.Socket || /^wss?:/iu.test(server.url)
+        return server.transport === 'ws' || /^wss?:/iu.test(server.url)
             ? McpServerTransport.WebSocket
             : McpServerTransport.Http;
     }
