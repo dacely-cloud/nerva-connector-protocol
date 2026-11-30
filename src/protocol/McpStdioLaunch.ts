@@ -3,6 +3,8 @@
 
 import { posix, win32 } from 'node:path';
 import { ConnectorHostPlatform } from './ConnectorHost.js';
+import { ExecutionMachineBoundary as Boundary } from '../execution/ExecutionMachineBoundary.js';
+import { McpStdioEnvironment } from './McpStdioEnvironment.js';
 
 /** Stdio configuration uses an argument vector and never evaluates shell code. */
 export interface McpStdioFields<Value extends string | null = string> {
@@ -10,6 +12,8 @@ export interface McpStdioFields<Value extends string | null = string> {
     readonly args: readonly string[];
     readonly env: Readonly<Record<string, Value>>;
     readonly cwd: string | null;
+    /** Platform startup variables plus these names, using literal process values. */
+    readonly inheritEnvironment?: readonly string[];
 }
 
 export interface McpStdioWorkspace {
@@ -58,11 +62,14 @@ export class McpStdioLaunch {
     static readonly #program: string = 'NERVA_CONNECTOR_MCP_PROGRAM';
     // Omit the original program key so earlier devices reject envelopes with removals.
     static readonly #programWithUnset: string = 'NERVA_CONNECTOR_MCP_PROGRAM_WITH_UNSET';
+    static readonly #programWithInheritance: string =
+        'NERVA_CONNECTOR_MCP_PROGRAM_WITH_INHERITANCE';
     static readonly #directory: string = 'NERVA_CONNECTOR_MCP_DIRECTORY';
     static readonly #maximumBytes: number = 65536;
 
     /** Test the same grammar used on the device. Ordinary launches can still run on older clients. */
     public static needsDeviceEnvironment(fields: McpStdioFields<string | null>): boolean {
+        if (fields.inheritEnvironment !== undefined) return true;
         const values: readonly (string | null)[] = [
             fields.command,
             ...fields.args,
@@ -91,10 +98,18 @@ export class McpStdioLaunch {
             .map((name: string): string => (fields.env[name] === null ? '1' : '0'))
             .join('');
         const removes: boolean = unset.includes('1');
+        const inherit: readonly string[] | undefined = fields.inheritEnvironment;
+        const programKey: string =
+            inherit === undefined
+                ? removes
+                    ? this.#programWithUnset
+                    : this.#program
+                : this.#programWithInheritance;
         if (
             Object.hasOwn(fields.env, this.#program) ||
             Object.hasOwn(fields.env, this.#directory) ||
-            (removes && Object.hasOwn(fields.env, this.#programWithUnset))
+            Object.hasOwn(fields.env, programKey) ||
+            (inherit !== undefined && Object.hasOwn(fields.env, this.#programWithUnset))
         ) {
             throw new Error('MCP configuration uses a reserved Connector environment key');
         }
@@ -108,9 +123,12 @@ export class McpStdioLaunch {
                         fields.env[name] ?? '',
                     ]),
                 ),
-                [removes ? this.#programWithUnset : this.#program]: removes
-                    ? unset + '\n' + fields.command
-                    : fields.command,
+                [programKey]:
+                    inherit !== undefined
+                        ? JSON.stringify([unset, fields.command, inherit])
+                        : removes
+                          ? unset + '\n' + fields.command
+                          : fields.command,
                 ...(fields.cwd === null ? {} : { [this.#directory]: fields.cwd }),
             },
             cwd: workspace,
@@ -124,8 +142,19 @@ export class McpStdioLaunch {
             program === undefined && Object.hasOwn(values, this.#programWithUnset)
                 ? values[this.#programWithUnset]
                 : undefined;
+        const inheritance: string | undefined =
+            program === undefined &&
+            extended === undefined &&
+            Object.hasOwn(values, this.#programWithInheritance)
+                ? values[this.#programWithInheritance]
+                : undefined;
+        const decoded: unknown = inheritance === undefined ? [] : JSON.parse(inheritance);
+        const metadata: readonly unknown[] = Boundary.array(decoded, 3);
         const separator: number = extended?.indexOf('\n') ?? -1;
-        const command: string | undefined = program ?? extended?.slice(separator + 1);
+        const command: string | undefined =
+            inheritance === undefined
+                ? (program ?? extended?.slice(separator + 1))
+                : Boundary.text(metadata[1], 4096);
         if (
             envelope.command !== this.deviceExecutable ||
             envelope.cwd === null ||
@@ -134,17 +163,25 @@ export class McpStdioLaunch {
         ) {
             throw new Error('Invalid Connector MCP launch envelope');
         }
-        if (extended === undefined) {
+        if (extended === undefined && inheritance === undefined) {
             return {
                 workspace: envelope.cwd,
                 fields: { command, args: envelope.args, cwd: cwd ?? null, env: values },
             };
         }
+        const programKey: string =
+            inheritance === undefined ? this.#programWithUnset : this.#programWithInheritance;
         const names: readonly string[] = Object.keys(values)
-            .filter((name: string): boolean => name !== this.#programWithUnset)
+            .filter((name: string): boolean => name !== programKey)
             .sort();
-        const unset: string = extended.slice(0, separator);
-        if (separator !== names.length || !unset.includes('1')) {
+        const unset: string =
+            inheritance === undefined
+                ? (extended ?? '').slice(0, separator)
+                : Boundary.data(metadata[0], 128);
+        if (
+            unset.length !== names.length ||
+            (inheritance === undefined && (separator < 0 || !unset.includes('1')))
+        ) {
             throw new Error('Invalid Connector MCP environment removals');
         }
         const env: McpStdioFields<string | null>['env'] = Object.fromEntries(
@@ -163,6 +200,9 @@ export class McpStdioLaunch {
                 args: envelope.args,
                 cwd: cwd ?? null,
                 env,
+                ...(inheritance === undefined
+                    ? {}
+                    : { inheritEnvironment: McpStdioEnvironment.read(metadata[2]) }),
             },
         };
     }
@@ -174,11 +214,16 @@ export class McpStdioLaunch {
         readEnvironment?: McpEnvironmentRead,
     ): McpStdioResolvedLaunch {
         const path: typeof posix = this.#path(workspace);
-        const expand: (value: string) => string = this.#expander(path, workspace, readEnvironment);
+        const inherit: readonly string[] | undefined = fields.inheritEnvironment;
+        const expand: (value: string) => string =
+            inherit === undefined
+                ? this.#expander(path, workspace, readEnvironment)
+                : (value: string): string => value;
         const env: [string, string][] = [];
         const unsetEnvironment: string[] = [];
         for (const [name, value] of Object.entries(fields.env)) {
-            if (value === null) unsetEnvironment.push(name);
+            if (value === null || (inherit !== undefined && McpStdioEnvironment.excluded(name)))
+                unsetEnvironment.push(name);
             else env.push([name, expand(value)]);
         }
         return {
@@ -186,6 +231,9 @@ export class McpStdioLaunch {
             args: fields.args.map(expand),
             env: Object.fromEntries(env),
             unsetEnvironment,
+            ...(inherit === undefined
+                ? {}
+                : { inheritEnvironment: McpStdioEnvironment.names(workspace.platform, inherit) }),
             cwd:
                 fields.cwd === null
                     ? workspace.directory

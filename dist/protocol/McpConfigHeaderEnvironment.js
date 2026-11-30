@@ -3,6 +3,14 @@
 import { ExecutionMachineBoundary as Boundary } from '../execution/ExecutionMachineBoundary.js';
 /** Parse the environment references accepted by the source client without reading controller variables. */
 export class McpConfigHeaderEnvironment {
+    /** Construct a device-local reference from a source format's bare variable name. */
+    static reference(raw, fallback) {
+        const name = Boundary.text(raw, 256);
+        if (!this.#validName(name) || fallback?.includes('}') === true) {
+            throw new Error('Invalid connector MCP header environment reference');
+        }
+        return '{env:' + name + (fallback === undefined ? '' : ':-' + fallback) + '}';
+    }
     /** Environment values can authenticate an MCP request but cannot change its transport framing. */
     static controlled(name) {
         return (name.startsWith('mcp-') ||

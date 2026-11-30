@@ -30,6 +30,7 @@ export interface McpConfigStdio extends McpConfigSettings {
     readonly command: string;
     readonly args?: readonly string[];
     readonly env?: McpConfigEnvironment;
+    readonly inheritEnvironment?: readonly string[];
     readonly envFile?: string;
     readonly cwd?: string;
 }

@@ -4,6 +4,8 @@
 import { ExecutionMachineBoundary as Machine } from '../execution/ExecutionMachineBoundary.js';
 import { Boundary } from './Boundary.js';
 import { McpConfigHeaderEnvironment } from './McpConfigHeaderEnvironment.js';
+import { McpConfigCodex } from './McpConfigCodex.js';
+import { McpStdioEnvironment } from './McpStdioEnvironment.js';
 import {
     McpConfigOAuth,
     type McpConfigOAuthOptions,
@@ -52,6 +54,7 @@ export interface McpConfigStdio extends McpConfigSettings {
     readonly command: string;
     readonly args?: readonly string[];
     readonly env?: McpConfigEnvironment;
+    readonly inheritEnvironment?: readonly string[];
     readonly envFile?: string;
     readonly cwd?: string;
 }
@@ -102,6 +105,7 @@ export class McpConfigInput {
             'mcp',
             'context_servers',
             'context_server_timeout',
+            'mcp_servers',
             '$schema',
         ]);
         const catalogs: readonly unknown[] = [
@@ -109,6 +113,7 @@ export class McpConfigInput {
             root['servers'],
             root['mcp'],
             root['context_servers'],
+            root['mcp_servers'],
         ].filter((value: unknown): boolean => value !== undefined);
         if (catalogs.length !== 1) {
             throw new Error('Provide one MCP server catalog');
@@ -121,6 +126,7 @@ export class McpConfigInput {
             McpConfigLimits.Servers,
         );
         const zed: boolean = root['context_servers'] !== undefined;
+        const codex: boolean = root['mcp_servers'] !== undefined;
         const zedTimeout: unknown = root['context_server_timeout'];
         if (!zed && zedTimeout !== undefined) {
             throw new Error('context_server_timeout requires a context_servers catalog');
@@ -142,7 +148,7 @@ export class McpConfigInput {
             Object.entries(catalog).map(
                 ([id, rawServer]: [string, unknown]): readonly [string, McpConfigServer] => [
                     this.serverId(id),
-                    this.server(rawServer, timeout, zed),
+                    this.server(codex ? McpConfigCodex.server(rawServer) : rawServer, timeout, zed),
                 ],
             ),
         );
@@ -180,6 +186,7 @@ export class McpConfigInput {
             'env',
             'envFile',
             'environment',
+            'inheritEnvironment',
             'cwd',
             'url',
             'httpUrl',
@@ -253,6 +260,7 @@ export class McpConfigInput {
             env,
             envFile,
             environment,
+            inheritEnvironment,
             cwd,
             headers,
             protocols,
@@ -283,6 +291,9 @@ export class McpConfigInput {
         const variables: unknown = env ?? environment;
         const file: string | undefined =
             envFile === undefined ? undefined : this.#nativeText(envFile, 16384);
+        if (file !== undefined && inheritEnvironment !== undefined) {
+            throw new Error('A literal MCP environment cannot load an envFile');
+        }
         if (file?.trim() === '') {
             throw new Error('An MCP environment file requires a path');
         }
@@ -296,6 +307,9 @@ export class McpConfigInput {
                           .map((item: unknown): string => this.#nativeText(item, 32767, true)),
                   }),
             ...(variables === undefined ? {} : { env: this.environment(variables) }),
+            ...(inheritEnvironment === undefined
+                ? {}
+                : { inheritEnvironment: McpStdioEnvironment.read(inheritEnvironment) }),
             ...(file === undefined ? {} : { envFile: file }),
             ...(cwd === undefined ? {} : { cwd: this.#nativeText(cwd, 16384) }),
             ...settings,
@@ -307,7 +321,15 @@ export class McpConfigInput {
         settings: McpConfigSettings,
         oauth: true | McpConfigOAuthOptions | undefined,
     ): McpConfigNetwork {
-        for (const field of ['command', 'args', 'env', 'envFile', 'environment', 'cwd']) {
+        for (const field of [
+            'command',
+            'args',
+            'env',
+            'envFile',
+            'environment',
+            'inheritEnvironment',
+            'cwd',
+        ]) {
             if (fields[field] !== undefined) {
                 throw new Error('A connector MCP URL cannot include native executable options');
             }

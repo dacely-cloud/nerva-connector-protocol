@@ -7,6 +7,8 @@ export type McpConfigHeaderTemplates = Readonly<Record<string, readonly McpConfi
 /** Parse the environment references accepted by the source client without reading controller variables. */
 export declare class McpConfigHeaderEnvironment {
     #private;
+    /** Construct a device-local reference from a source format's bare variable name. */
+    static reference(raw: unknown, fallback?: string): string;
     /** Environment values can authenticate an MCP request but cannot change its transport framing. */
     static controlled(name: string): boolean;
     /** Literal headers keep their original representation for old and new connectors. */

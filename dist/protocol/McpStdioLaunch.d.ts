@@ -5,6 +5,8 @@ export interface McpStdioFields<Value extends string | null = string> {
     readonly args: readonly string[];
     readonly env: Readonly<Record<string, Value>>;
     readonly cwd: string | null;
+    /** Platform startup variables plus these names, using literal process values. */
+    readonly inheritEnvironment?: readonly string[];
 }
 export interface McpStdioWorkspace {
     readonly directory: string;

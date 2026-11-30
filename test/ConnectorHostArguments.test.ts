@@ -103,6 +103,33 @@ test('device launches preserve removals independently of insertion order and emp
     );
 });
 
+test('carries scoped stdio inheritance in a launch that older Connectors reject', (): void => {
+    const workspace: string = '/fixture';
+    const fields: McpStdioFields<string | null> = {
+        command: 'node',
+        args: ['${literal}'],
+        env: { VISIBLE: '${literal}', ABSENT: null },
+        cwd: null,
+        inheritEnvironment: ['FIXTURE_TOKEN'],
+    };
+    assert.equal(McpStdioLaunch.needsDeviceEnvironment(fields), true);
+    const envelope: McpStdioFields = McpStdioLaunch.deviceEnvelope(fields, workspace);
+    assert.equal(Object.hasOwn(envelope.env, 'NERVA_CONNECTOR_MCP_PROGRAM'), false);
+    assert.equal(Object.hasOwn(envelope.env, 'NERVA_CONNECTOR_MCP_PROGRAM_WITH_UNSET'), false);
+    const decoded = McpStdioLaunch.readDeviceEnvelope(envelope);
+    assert.deepEqual(decoded, { fields, workspace });
+    const selected = McpStdioLaunch.resolve(decoded.fields, {
+        directory: workspace,
+        platform: ConnectorHostPlatform.Linux,
+    });
+    assert.deepEqual(selected.args, fields.args);
+    assert.deepEqual(selected.env, { VISIBLE: '${literal}' });
+    assert.deepEqual(selected.unsetEnvironment, ['ABSENT']);
+    assert.equal(selected.inheritEnvironment?.includes('FIXTURE_TOKEN'), true);
+    assert.equal(selected.inheritEnvironment?.includes('PATH'), true);
+    assert.equal(selected.inheritEnvironment?.includes('UNLISTED'), false);
+});
+
 /** One argument object and the exact rejection it must produce, or null when it is accepted. */
 interface ArgumentCase {
     readonly tool: ConnectorHostTool;

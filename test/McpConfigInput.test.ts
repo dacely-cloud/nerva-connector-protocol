@@ -350,3 +350,60 @@ test('imports Gemini Streamable HTTP without activating unused transport or appr
     );
     assert.throws(() => McpConfigInput.server({ command: 'node', includeTools: ['*'] }));
 });
+
+test('normalizes portable Codex stdio and HTTP tables without resolving device secrets', (): void => {
+    const entries: McpConfigEntries = McpConfigInput.read({
+        mcp_servers: {
+            local: {
+                command: 'node',
+                args: ['server file.js'],
+                env_vars: ['DEVICE_KEY', { name: 'TOOL_SETTING', source: 'local' }],
+                startup_timeout_sec: 1.25,
+                tool_timeout_sec: 30,
+            },
+            network: {
+                url: 'https://example.invalid/mcp',
+                bearer_token_env_var: 'DEVICE_TOKEN',
+                http_headers: { 'X-Fixture': 'static' },
+                env_http_headers: { 'x-fixture': 'DEVICE_OVERRIDE' },
+                enabled_tools: ['Read', 'Write'],
+                disabled_tools: ['Write'],
+                startup_timeout_ms: 500,
+            },
+        },
+    });
+    assert.deepEqual(entries, {
+        local: {
+            command: 'node',
+            args: ['server file.js'],
+            inheritEnvironment: ['DEVICE_KEY', 'TOOL_SETTING'],
+            timeout: { startup: 1250, catalog: 1250, execution: 30000 },
+        },
+        network: {
+            url: 'https://example.invalid/mcp',
+            transport: 'http',
+            headers: {
+                authorization: 'Bearer {env:DEVICE_TOKEN}',
+                'x-fixture': '{env:DEVICE_OVERRIDE:-static}',
+            },
+            timeout: { startup: 500, catalog: 500 },
+            tools: ['Read', 'Write'],
+            excludeTools: ['Write'],
+        },
+    });
+    assert.deepEqual(McpConfigInput.read({ mcpServers: entries }), entries);
+    assert.throws(() =>
+        McpConfigInput.read({
+            mcp_servers: {
+                local: { command: 'node', env_vars: [{ name: 'TOKEN', source: 'remote' }] },
+            },
+        }),
+    );
+    assert.throws(() =>
+        McpConfigInput.read({
+            mcp_servers: {
+                remote: { url: 'https://example.invalid/mcp', http_headers_helper: 'unused' },
+            },
+        }),
+    );
+});
