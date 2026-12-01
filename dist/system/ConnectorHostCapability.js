@@ -1,0 +1,38 @@
+// SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { Boundary } from '../protocol/Boundary.js';
+/** Optional host-operation behaviour a connector supports beyond the base contract. */
+export const ConnectorHostCapability = {
+    /**
+     * `process_read` accepts `waitMs`, and `process_write` accepts `awaitOutputMs` with output offsets and returns the
+     * output its input produced, each waiting at most `ConnectorHostLimits.outputWaitMs`.
+     */
+    ProcessOutputWait: 'process-output-wait',
+};
+/** Reads a connector's reported capability list. */
+export class ConnectorHostCapabilities {
+    /** Most entries one report may carry. */
+    static limit = 32;
+    /**
+     * The known capabilities in a report, in report order.
+     *
+     * @remarks
+     * Entries a newer connector reports and this reader does not know are dropped rather than refused, so a new
+     * capability never makes an older reader reject the whole report.
+     *
+     * @throws {Error} When the report is not a bounded list of short lowercase names, or a name repeats
+     */
+    static read(raw) {
+        const names = Boundary.array(raw, this.limit).map((entry) => {
+            if (typeof entry !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/u.test(entry)) {
+                throw new Error('Invalid connector host capability');
+            }
+            return entry;
+        });
+        if (new Set(names).size !== names.length) {
+            throw new Error('Duplicate connector host capability');
+        }
+        const known = Object.values(ConnectorHostCapability);
+        return Object.freeze(names.filter((name) => known.includes(name)));
+    }
+}

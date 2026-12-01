@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
 import { Boundary } from '../protocol/Boundary.js';
+import {
+    ConnectorHostCapabilities,
+    type ConnectorHostCapability,
+} from './ConnectorHostCapability.js';
 import { McpServerSummaries, type McpServerSummary } from './McpServerSummary.js';
 import {
     SystemPlatform,
@@ -30,6 +34,7 @@ export class SystemSpecificationCodec {
             'gpus',
             'usage',
             'mcpServers',
+            'hostCapabilities',
         ]);
         const platform: SystemPlatform | undefined = Object.values(SystemPlatform).find(
             (entry: SystemPlatform): boolean => entry.valueOf() === value['platform'],
@@ -64,6 +69,10 @@ export class SystemSpecificationCodec {
             value['mcpServers'] === undefined
                 ? undefined
                 : McpServerSummaries.read(value['mcpServers']);
+        const hostCapabilities: readonly ConnectorHostCapability[] | undefined =
+            value['hostCapabilities'] === undefined
+                ? undefined
+                : ConnectorHostCapabilities.read(value['hostCapabilities']);
         return Object.freeze({
             observedAtMs: observed.toString(),
             platform,
@@ -77,6 +86,7 @@ export class SystemSpecificationCodec {
             gpus,
             ...(usage === undefined ? {} : { usage }),
             ...(mcpServers === undefined ? {} : { mcpServers }),
+            ...(hostCapabilities === undefined ? {} : { hostCapabilities }),
         });
     }
 

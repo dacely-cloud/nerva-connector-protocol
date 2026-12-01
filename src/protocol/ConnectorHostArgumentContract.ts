@@ -113,6 +113,11 @@ export class ConnectorHostArgumentContracts {
     };
     static readonly #encoding: ConnectorHostChoiceArgument =
         this.#choice(ConnectorHostByteEncoding);
+    /** A process read or write may wait up to {@link ConnectorHostLimits.outputWaitMs} for new output. */
+    static readonly #outputWait: ConnectorHostIntegerArgument = this.#integer(
+        0,
+        ConnectorHostLimits.outputWaitMs,
+    );
 
     /** The contract of one tool under the given transport bounds. */
     public static of(
@@ -325,8 +330,9 @@ export class ConnectorHostArgumentContracts {
                         stdoutOffset: this.#decimal,
                         stderrOffset: this.#decimal,
                         maximumBytes: chunk,
+                        waitMs: this.#outputWait,
                     },
-                    ['stdoutOffset', 'stderrOffset', 'maximumBytes'],
+                    ['stdoutOffset', 'stderrOffset', 'maximumBytes', 'waitMs'],
                 );
             case ConnectorHostTool.ProcessWrite:
                 return this.#contract(
@@ -336,8 +342,12 @@ export class ConnectorHostArgumentContracts {
                         data: this.#payload,
                         encoding: this.#encoding,
                         end: this.#boolean,
+                        awaitOutputMs: this.#outputWait,
+                        stdoutOffset: this.#decimal,
+                        stderrOffset: this.#decimal,
+                        maximumBytes: chunk,
                     },
-                    [],
+                    ['awaitOutputMs', 'stdoutOffset', 'stderrOffset', 'maximumBytes'],
                     null,
                     [ConnectorHostArgumentRule.Bytes],
                 );

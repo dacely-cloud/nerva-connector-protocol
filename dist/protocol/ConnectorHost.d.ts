@@ -233,4 +233,12 @@ export declare class ConnectorHostLimits {
     static readonly startMs: bigint;
     /** Permanent counters remain after this finite cloud result history is compacted. */
     static readonly retained: bigint;
+    /**
+     * Longest a `process_read` or `process_write` may wait for a process's next output.
+     *
+     * @remarks
+     * Host operations on one computer run one at a time, so a wait holds every other operation there; it stays short,
+     * and a caller that needs longer reads again.
+     */
+    static readonly outputWaitMs: number;
 }

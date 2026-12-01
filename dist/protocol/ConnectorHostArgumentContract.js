@@ -49,6 +49,8 @@ export class ConnectorHostArgumentContracts {
         maxLength: this.textLength,
     };
     static #encoding = this.#choice(ConnectorHostByteEncoding);
+    /** A process read or write may wait up to {@link ConnectorHostLimits.outputWaitMs} for new output. */
+    static #outputWait = this.#integer(0, ConnectorHostLimits.outputWaitMs);
     /** The contract of one tool under the given transport bounds. */
     static of(tool, bounds) {
         const chunk = this.#integer(1, bounds.chunkBytes);
@@ -189,14 +191,19 @@ export class ConnectorHostArgumentContracts {
                     stdoutOffset: this.#decimal,
                     stderrOffset: this.#decimal,
                     maximumBytes: chunk,
-                }, ['stdoutOffset', 'stderrOffset', 'maximumBytes']);
+                    waitMs: this.#outputWait,
+                }, ['stdoutOffset', 'stderrOffset', 'maximumBytes', 'waitMs']);
             case ConnectorHostTool.ProcessWrite:
                 return this.#contract(tool, {
                     processId: this.#nonEmpty,
                     data: this.#payload,
                     encoding: this.#encoding,
                     end: this.#boolean,
-                }, [], null, [ConnectorHostArgumentRule.Bytes]);
+                    awaitOutputMs: this.#outputWait,
+                    stdoutOffset: this.#decimal,
+                    stderrOffset: this.#decimal,
+                    maximumBytes: chunk,
+                }, ['awaitOutputMs', 'stdoutOffset', 'stderrOffset', 'maximumBytes'], null, [ConnectorHostArgumentRule.Bytes]);
             case ConnectorHostTool.TerminalRead:
                 return this.#contract(tool, {
                     processId: this.#nonEmpty,

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
+import type { ConnectorHostCapability } from './ConnectorHostCapability.js';
 import type { McpServerSummary } from './McpServerSummary.js';
 
 /** Platform labels are finite; unsupported platforms cannot masquerade as qualified Linux installations. */
@@ -83,4 +84,11 @@ export interface SystemSpecification {
      * Absent from older connectors and while full computer access, which owns the catalog, is off.
      */
     readonly mcpServers?: readonly McpServerSummary[];
+    /**
+     * Optional host-operation behaviour this connector supports.
+     *
+     * @remarks
+     * Absent from older connectors and while full computer access is off; a client then uses only the base contract.
+     */
+    readonly hostCapabilities?: readonly ConnectorHostCapability[];
 }

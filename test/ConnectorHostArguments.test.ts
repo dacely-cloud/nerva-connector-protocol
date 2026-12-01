@@ -13,6 +13,10 @@ import {
 } from '../dist/protocol/ConnectorHostArgumentValidation.js';
 import { ConnectorHostKeyChord } from '../dist/protocol/ConnectorHostKeyChord.js';
 import { McpStdioLaunch, type McpStdioFields } from '../dist/protocol/McpStdioLaunch.js';
+import {
+    ConnectorHostCapabilities,
+    ConnectorHostCapability,
+} from '../dist/system/ConnectorHostCapability.js';
 
 test('private stdio launch leaves credentials unresolved until a device supplies them', (): void => {
     const fields: McpStdioFields = {
@@ -507,4 +511,72 @@ test('key chords follow the closed grammar', (): void => {
     assert.equal(ConnectorHostKeyChord.accepts('F12', 'down'), true);
     assert.equal(ConnectorHostKeyChord.single('Shift'), true);
     assert.equal(ConnectorHostKeyChord.single('F13'), false);
+});
+
+test('process reads and writes may wait a bounded time for output', (): void => {
+    const accepted: readonly (readonly [ConnectorHostTool, Readonly<Record<string, unknown>>])[] = [
+        [ConnectorHostTool.ProcessRead, { processId: 'p1', waitMs: 0 }],
+        [ConnectorHostTool.ProcessRead, { processId: 'p1', stdoutOffset: '7', waitMs: 3000 }],
+        [
+            ConnectorHostTool.ProcessWrite,
+            {
+                processId: 'p1',
+                data: 'e30K',
+                encoding: 'base64',
+                end: false,
+                awaitOutputMs: 1500,
+                stdoutOffset: '0',
+                stderrOffset: '0',
+                maximumBytes: 32768,
+            },
+        ],
+        [ConnectorHostTool.ProcessWrite, { processId: 'p1', data: '', encoding: 'utf8', end: true }],
+    ];
+    for (const [tool, value] of accepted) {
+        const result: ConnectorHostArgumentCheck = ConnectorHostArgumentValidation.check(
+            tool,
+            value,
+            ConnectorHostArgumentContracts.paired,
+        );
+        assert.equal(result.valid ? null : result.message, null, `${tool} ${JSON.stringify(value)}`);
+    }
+    const refused: readonly (readonly [ConnectorHostTool, Readonly<Record<string, unknown>>])[] = [
+        [ConnectorHostTool.ProcessRead, { processId: 'p1', waitMs: 3001 }],
+        [ConnectorHostTool.ProcessRead, { processId: 'p1', waitMs: -1 }],
+        [
+            ConnectorHostTool.ProcessWrite,
+            { processId: 'p1', data: '', encoding: 'utf8', end: false, awaitOutputMs: 60000 },
+        ],
+    ];
+    for (const [tool, value] of refused) {
+        const result: ConnectorHostArgumentCheck = ConnectorHostArgumentValidation.check(
+            tool,
+            value,
+            ConnectorHostArgumentContracts.paired,
+        );
+        assert.equal(result.valid, false, `${tool} ${JSON.stringify(value)}`);
+    }
+});
+
+test('a capability report keeps known names and drops names this reader does not know', (): void => {
+    assert.deepEqual(
+        ConnectorHostCapabilities.read([
+            'future-capability',
+            ConnectorHostCapability.ProcessOutputWait,
+        ]),
+        [ConnectorHostCapability.ProcessOutputWait],
+    );
+    assert.deepEqual(ConnectorHostCapabilities.read([]), []);
+    assert.throws((): unknown => ConnectorHostCapabilities.read(['Process Output']));
+    assert.throws((): unknown =>
+        ConnectorHostCapabilities.read([
+            ConnectorHostCapability.ProcessOutputWait,
+            ConnectorHostCapability.ProcessOutputWait,
+        ]),
+    );
+    assert.throws((): unknown =>
+        ConnectorHostCapabilities.read(
+            Array.from({ length: 33 }, (_entry: unknown, index: number): string => `c${index}`),
+        ),
+    );
 });
