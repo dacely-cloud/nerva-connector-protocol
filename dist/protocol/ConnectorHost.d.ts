@@ -213,6 +213,15 @@ export declare class ConnectorHostLimits {
     static readonly argumentsBytes: number;
     /** Paired chunks are smaller than local stdio chunks so complete signed envelopes fit their own bound. */
     static readonly chunkBytes: number;
+    /**
+     * Largest output window per stream of one `process_read` or waited `process_write` to a connector that reports
+     * `process-output-wide`.
+     *
+     * @remarks
+     * Both streams at this size, base64 encoded, stay well inside {@link ConnectorHostLimits.resultBytes}, so a large
+     * reply such as an image returns in one host operation instead of one per {@link ConnectorHostLimits.chunkBytes}.
+     */
+    static readonly outputBytes: number;
     /** Directory pages can always be continued rather than silently dropping names. */
     static readonly directoryEntries: number;
     /** Returned JSON is bounded before signing or journal persistence. */

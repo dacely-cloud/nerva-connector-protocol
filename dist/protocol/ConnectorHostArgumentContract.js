@@ -27,6 +27,12 @@ export class ConnectorHostArgumentContracts {
         chunkBytes: ConnectorHostLimits.chunkBytes,
         directoryEntries: ConnectorHostLimits.directoryEntries,
     });
+    /** Bounds of the paired account relay toward a connector that reports `process-output-wide`. */
+    static pairedWide = Object.freeze({
+        chunkBytes: ConnectorHostLimits.chunkBytes,
+        directoryEntries: ConnectorHostLimits.directoryEntries,
+        outputBytes: ConnectorHostLimits.outputBytes,
+    });
     /** Longest text a native argument carries; process limits bound launch text further. */
     static textLength = 196608;
     /** Longest program, argument, environment value or working directory a launch accepts. */
@@ -54,6 +60,7 @@ export class ConnectorHostArgumentContracts {
     /** The contract of one tool under the given transport bounds. */
     static of(tool, bounds) {
         const chunk = this.#integer(1, bounds.chunkBytes);
+        const output = this.#integer(1, bounds.outputBytes ?? bounds.chunkBytes);
         switch (tool) {
             case ConnectorHostTool.ComputerInfo:
             case ConnectorHostTool.DesktopInfo:
@@ -190,7 +197,7 @@ export class ConnectorHostArgumentContracts {
                     processId: this.#nonEmpty,
                     stdoutOffset: this.#decimal,
                     stderrOffset: this.#decimal,
-                    maximumBytes: chunk,
+                    maximumBytes: output,
                     waitMs: this.#outputWait,
                 }, ['stdoutOffset', 'stderrOffset', 'maximumBytes', 'waitMs']);
             case ConnectorHostTool.ProcessWrite:
@@ -202,7 +209,7 @@ export class ConnectorHostArgumentContracts {
                     awaitOutputMs: this.#outputWait,
                     stdoutOffset: this.#decimal,
                     stderrOffset: this.#decimal,
-                    maximumBytes: chunk,
+                    maximumBytes: output,
                 }, ['awaitOutputMs', 'stdoutOffset', 'stderrOffset', 'maximumBytes'], null, [ConnectorHostArgumentRule.Bytes]);
             case ConnectorHostTool.TerminalRead:
                 return this.#contract(tool, {

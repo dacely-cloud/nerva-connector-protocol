@@ -43,6 +43,8 @@ export interface ConnectorHostArgumentBounds {
     readonly chunkBytes: number;
     /** Largest `maximumEntries` of one directory page. */
     readonly directoryEntries: number;
+    /** Largest output window of a process read or waited write; {@link chunkBytes} when absent. */
+    readonly outputBytes?: number;
 }
 /**
  * The argument contract of every native host tool, shared by the connector that executes them and every client that
@@ -57,6 +59,8 @@ export declare class ConnectorHostArgumentContracts {
     #private;
     /** Bounds of the paired account relay, which every remote client submits through. */
     static readonly paired: ConnectorHostArgumentBounds;
+    /** Bounds of the paired account relay toward a connector that reports `process-output-wide`. */
+    static readonly pairedWide: ConnectorHostArgumentBounds;
     /** Longest text a native argument carries; process limits bound launch text further. */
     static readonly textLength: number;
     /** Longest program, argument, environment value or working directory a launch accepts. */

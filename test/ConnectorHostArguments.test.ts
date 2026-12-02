@@ -3,7 +3,11 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ConnectorHostPlatform, ConnectorHostTool } from '../dist/protocol/ConnectorHost.js';
+import {
+    ConnectorHostLimits,
+    ConnectorHostPlatform,
+    ConnectorHostTool,
+} from '../dist/protocol/ConnectorHost.js';
 import { ConnectorHostArgumentContracts } from '../dist/protocol/ConnectorHostArgumentContract.js';
 import { ConnectorHostArgumentSchema } from '../dist/protocol/ConnectorHostArgumentSchema.js';
 import { ConnectorHostArgumentShape } from '../dist/protocol/ConnectorHostArgumentShape.js';
@@ -556,6 +560,61 @@ test('process reads and writes may wait a bounded time for output', (): void => 
         );
         assert.equal(result.valid, false, `${tool} ${JSON.stringify(value)}`);
     }
+});
+
+test('a wide output window is accepted only under the wide bounds, and only for process output', (): void => {
+    const check = (
+        tool: ConnectorHostTool,
+        value: Readonly<Record<string, unknown>>,
+        wide: boolean,
+    ): boolean =>
+        ConnectorHostArgumentValidation.check(
+            tool,
+            value,
+            wide ? ConnectorHostArgumentContracts.pairedWide : ConnectorHostArgumentContracts.paired,
+        ).valid;
+    const read = (maximumBytes: number): Readonly<Record<string, unknown>> => ({
+        processId: 'p1',
+        maximumBytes,
+    });
+    const write = (maximumBytes: number): Readonly<Record<string, unknown>> => ({
+        processId: 'p1',
+        data: '',
+        encoding: 'utf8',
+        end: false,
+        awaitOutputMs: 2000,
+        stdoutOffset: '0',
+        stderrOffset: '0',
+        maximumBytes,
+    });
+    for (const [tool, value] of [
+        [ConnectorHostTool.ProcessRead, read],
+        [ConnectorHostTool.ProcessWrite, write],
+    ] as const) {
+        assert.equal(check(tool, value(ConnectorHostLimits.chunkBytes), false), true);
+        assert.equal(check(tool, value(ConnectorHostLimits.chunkBytes + 1), false), false);
+        assert.equal(check(tool, value(ConnectorHostLimits.outputBytes), true), true);
+        assert.equal(check(tool, value(ConnectorHostLimits.outputBytes + 1), true), false);
+    }
+    assert.equal(
+        check(
+            ConnectorHostTool.FileRead,
+            { path: 'a', offset: '0', maximumBytes: ConnectorHostLimits.chunkBytes + 1 },
+            true,
+        ),
+        false,
+    );
+    assert.equal(
+        2 * Math.ceil(ConnectorHostLimits.outputBytes / 3) * 4 < ConnectorHostLimits.resultBytes,
+        true,
+    );
+    assert.deepEqual(
+        ConnectorHostCapabilities.read([
+            ConnectorHostCapability.ProcessOutputWait,
+            ConnectorHostCapability.ProcessOutputWide,
+        ]),
+        [ConnectorHostCapability.ProcessOutputWait, ConnectorHostCapability.ProcessOutputWide],
+    );
 });
 
 test('a capability report keeps known names and drops names this reader does not know', (): void => {

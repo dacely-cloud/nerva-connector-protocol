@@ -8,6 +8,11 @@ export const ConnectorHostCapability = {
      * output its input produced, each waiting at most `ConnectorHostLimits.outputWaitMs`.
      */
     ProcessOutputWait: 'process-output-wait',
+    /**
+     * `process_read` and a waited `process_write` accept `maximumBytes` up to `ConnectorHostLimits.outputBytes` per
+     * stream; see `ConnectorHostArgumentContracts.pairedWide`.
+     */
+    ProcessOutputWide: 'process-output-wide',
 };
 /** Reads a connector's reported capability list. */
 export class ConnectorHostCapabilities {

@@ -5,6 +5,11 @@ export declare const ConnectorHostCapability: {
      * output its input produced, each waiting at most `ConnectorHostLimits.outputWaitMs`.
      */
     readonly ProcessOutputWait: 'process-output-wait';
+    /**
+     * `process_read` and a waited `process_write` accept `maximumBytes` up to `ConnectorHostLimits.outputBytes` per
+     * stream; see `ConnectorHostArgumentContracts.pairedWide`.
+     */
+    readonly ProcessOutputWide: 'process-output-wide';
 };
 /** Allowed values derive from the current runtime mapping. */
 export type ConnectorHostCapability = (typeof ConnectorHostCapability)[keyof typeof ConnectorHostCapability];

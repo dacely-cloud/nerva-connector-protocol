@@ -73,6 +73,8 @@ export interface ConnectorHostArgumentBounds {
     readonly chunkBytes: number;
     /** Largest `maximumEntries` of one directory page. */
     readonly directoryEntries: number;
+    /** Largest output window of a process read or waited write; {@link chunkBytes} when absent. */
+    readonly outputBytes?: number;
 }
 
 /**
@@ -89,6 +91,12 @@ export class ConnectorHostArgumentContracts {
     public static readonly paired: ConnectorHostArgumentBounds = Object.freeze({
         chunkBytes: ConnectorHostLimits.chunkBytes,
         directoryEntries: ConnectorHostLimits.directoryEntries,
+    });
+    /** Bounds of the paired account relay toward a connector that reports `process-output-wide`. */
+    public static readonly pairedWide: ConnectorHostArgumentBounds = Object.freeze({
+        chunkBytes: ConnectorHostLimits.chunkBytes,
+        directoryEntries: ConnectorHostLimits.directoryEntries,
+        outputBytes: ConnectorHostLimits.outputBytes,
     });
     /** Longest text a native argument carries; process limits bound launch text further. */
     public static readonly textLength: number = 196608;
@@ -125,6 +133,10 @@ export class ConnectorHostArgumentContracts {
         bounds: ConnectorHostArgumentBounds,
     ): ConnectorHostArgumentContract {
         const chunk: ConnectorHostIntegerArgument = this.#integer(1, bounds.chunkBytes);
+        const output: ConnectorHostIntegerArgument = this.#integer(
+            1,
+            bounds.outputBytes ?? bounds.chunkBytes,
+        );
         switch (tool) {
             case ConnectorHostTool.ComputerInfo:
             case ConnectorHostTool.DesktopInfo:
@@ -329,7 +341,7 @@ export class ConnectorHostArgumentContracts {
                         processId: this.#nonEmpty,
                         stdoutOffset: this.#decimal,
                         stderrOffset: this.#decimal,
-                        maximumBytes: chunk,
+                        maximumBytes: output,
                         waitMs: this.#outputWait,
                     },
                     ['stdoutOffset', 'stderrOffset', 'maximumBytes', 'waitMs'],
@@ -345,7 +357,7 @@ export class ConnectorHostArgumentContracts {
                         awaitOutputMs: this.#outputWait,
                         stdoutOffset: this.#decimal,
                         stderrOffset: this.#decimal,
-                        maximumBytes: chunk,
+                        maximumBytes: output,
                     },
                     ['awaitOutputMs', 'stdoutOffset', 'stderrOffset', 'maximumBytes'],
                     null,
