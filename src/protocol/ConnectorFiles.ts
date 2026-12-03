@@ -17,10 +17,19 @@ export enum ConnectorFileMode {
     ReadOnly = 'read-only',
     ReadWrite = 'read-write',
 }
-/** Stable safe failures omit host paths, native errors and file content. */
+/**
+ * Stable safe failures omit host paths, native errors and file content.
+ *
+ * @remarks
+ * `NotFound` is reported only when a name looked up beneath the selected root does not exist.
+ * `Denied` keeps every other refusal: a permission failure, a symbolic link, a special or
+ * multiply-linked file, a mount crossing or a policy rule. Only `NotFound` is evidence that a path
+ * is absent; `Denied` never is.
+ */
 export enum ConnectorFileFailure {
     Invalid = 'invalid',
     Denied = 'denied',
+    NotFound = 'not-found',
     Unavailable = 'unavailable',
     Changed = 'changed',
     Indeterminate = 'indeterminate',

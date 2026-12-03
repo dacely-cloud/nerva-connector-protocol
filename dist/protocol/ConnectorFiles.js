@@ -6,11 +6,20 @@ export var ConnectorFileMode;
     ConnectorFileMode["ReadOnly"] = "read-only";
     ConnectorFileMode["ReadWrite"] = "read-write";
 })(ConnectorFileMode || (ConnectorFileMode = {}));
-/** Stable safe failures omit host paths, native errors and file content. */
+/**
+ * Stable safe failures omit host paths, native errors and file content.
+ *
+ * @remarks
+ * `NotFound` is reported only when a name looked up beneath the selected root does not exist.
+ * `Denied` keeps every other refusal: a permission failure, a symbolic link, a special or
+ * multiply-linked file, a mount crossing or a policy rule. Only `NotFound` is evidence that a path
+ * is absent; `Denied` never is.
+ */
 export var ConnectorFileFailure;
 (function (ConnectorFileFailure) {
     ConnectorFileFailure["Invalid"] = "invalid";
     ConnectorFileFailure["Denied"] = "denied";
+    ConnectorFileFailure["NotFound"] = "not-found";
     ConnectorFileFailure["Unavailable"] = "unavailable";
     ConnectorFileFailure["Changed"] = "changed";
     ConnectorFileFailure["Indeterminate"] = "indeterminate";
