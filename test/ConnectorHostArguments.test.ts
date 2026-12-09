@@ -402,6 +402,46 @@ const cases: readonly ArgumentCase[] = [
         arguments: {},
         rejection: null,
     },
+    {
+        tool: ConnectorHostTool.DesktopSnapshot,
+        arguments: {},
+        rejection: null,
+    },
+    {
+        tool: ConnectorHostTool.DesktopSnapshot,
+        arguments: { application: 'Roblox Studio' },
+        rejection: null,
+    },
+    {
+        tool: ConnectorHostTool.DesktopSnapshot,
+        arguments: { active: true },
+        rejection: null,
+    },
+    {
+        tool: ConnectorHostTool.DesktopSnapshot,
+        arguments: { target: 'x11:v1:0a00003c', application: 'Firefox' },
+        rejection: 'desktop_snapshot takes target or application or active, not both',
+    },
+    {
+        tool: ConnectorHostTool.DesktopSnapshot,
+        arguments: { application: 'a\nb' },
+        rejection: 'application must not contain carriage returns or line feeds',
+    },
+    {
+        tool: ConnectorHostTool.DesktopScreenshot,
+        arguments: { path: 'app.png', mode: 'create', target: 'w'.repeat(60) },
+        rejection: null,
+    },
+    {
+        tool: ConnectorHostTool.DesktopInfo,
+        arguments: { windows: true },
+        rejection: null,
+    },
+    {
+        tool: ConnectorHostTool.DesktopInfo,
+        arguments: { windows: false },
+        rejection: 'windows must be true',
+    },
 ];
 
 test('host arguments are refused with the field named, and accepted forms pass', (): void => {

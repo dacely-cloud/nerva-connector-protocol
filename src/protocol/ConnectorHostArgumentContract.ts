@@ -127,6 +127,19 @@ export class ConnectorHostArgumentContracts {
         ConnectorHostLimits.outputWaitMs,
     );
 
+    /** The window selector field names, all optional. */
+    static readonly #windowFields: readonly string[] = ['target', 'application', 'active'];
+
+    /** At most one window selector applies to one capture. */
+    static readonly #windowModes: ConnectorHostArgumentModes = {
+        required: false,
+        alternatives: [
+            { fields: ['target'], required: ['target'] },
+            { fields: ['application'], required: ['application'] },
+            { fields: ['active'], required: ['active'] },
+        ],
+    };
+
     /** The contract of one tool under the given transport bounds. */
     public static of(
         tool: ConnectorHostTool,
@@ -139,9 +152,15 @@ export class ConnectorHostArgumentContracts {
         );
         switch (tool) {
             case ConnectorHostTool.ComputerInfo:
-            case ConnectorHostTool.DesktopInfo:
-            case ConnectorHostTool.DesktopSnapshot:
                 return this.#contract(tool, {});
+            case ConnectorHostTool.DesktopInfo:
+                return this.#contract(
+                    tool,
+                    { windows: { kind: Kind.True, nullable: false } },
+                    ['windows'],
+                );
+            case ConnectorHostTool.DesktopSnapshot:
+                return this.#contract(tool, this.#window(), this.#windowFields, this.#windowModes);
             case ConnectorHostTool.NetworkResolve:
                 return this.#contract(tool, { hostname: this.#text(1, 253) });
             case ConnectorHostTool.HttpOpen:
@@ -212,8 +231,10 @@ export class ConnectorHostArgumentContracts {
                         ]),
                         maximumWidth: this.#integer(1, 4096),
                         maximumHeight: this.#integer(1, 4096),
+                        ...this.#window(),
                     },
-                    ['maximumWidth', 'maximumHeight'],
+                    ['maximumWidth', 'maximumHeight', ...this.#windowFields],
+                    this.#windowModes,
                 );
             case ConnectorHostTool.ApplicationOpen:
                 return this.#contract(
@@ -498,6 +519,22 @@ export class ConnectorHostArgumentContracts {
     }
 
     /** One mode alternative; unless stated otherwise it requires every field that selects it. */
+    /**
+     * Optional selectors that narrow a desktop capture to one application window.
+     *
+     * @remarks
+     * `target` is an opaque window identity from `desktop_info` with `windows: true` or an earlier capture's
+     * `windowTarget`; `application` names an application by its program or window title; `active` selects the
+     * foreground window. Without any of them the whole desktop is captured.
+     */
+    static #window(): ConnectorHostArgumentFields {
+        return {
+            target: this.#text(1, 60),
+            application: { ...this.#text(1, 256), excludes: '\r\n' },
+            active: { kind: Kind.True, nullable: false },
+        };
+    }
+
     static #alternative(
         fields: readonly string[],
         required: readonly string[] = fields,
