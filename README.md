@@ -41,6 +41,16 @@ fails at once instead of after a round trip. `protocol/ConnectorHostArgumentShap
 model reads (`{path,offset?:"n",maximumBytes?:n}`) and `protocol/ConnectorHostArgumentSchema.js` the JSON Schema for MCP
 discovery.
 
+## Host stdio channel
+
+`protocol/ConnectorHostStdio.js` declares the streaming stdio channel to a started host process: the authority's
+channel permit, the controller frames (`open`, `input`, `credit`, `renew`, `close`), the device frames (`opened`,
+`output`, `accepted`, `lost`, `exit`, `closed`), their routes and `ConnectorHostStdioLimits`.
+`protocol/ConnectorHostStdioCodec.js` decodes them strictly and `protocol/ConnectorHostStdioProof.js` holds their
+transcripts, signing and verification. The authority signs the permit, the controller signs its frames with the
+channel key the permit binds, and the device signs with its enrolled key, so the hops between them carry frames they
+can neither forge nor alter. A connector that serves channels reports the `process-stdio-channel` capability.
+
 ## Develop
 
 ```sh

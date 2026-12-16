@@ -13,6 +13,11 @@ export const ConnectorHostCapability = {
      * stream; see `ConnectorHostArgumentContracts.pairedWide`.
      */
     ProcessOutputWide: 'process-output-wide',
+    /**
+     * The connector serves streaming stdio channels for started processes; see `ConnectorHostStdioRoute` and
+     * `ConnectorHostStdioLimits`.
+     */
+    ProcessStdioChannel: 'process-stdio-channel',
 };
 /** Reads a connector's reported capability list. */
 export class ConnectorHostCapabilities {
