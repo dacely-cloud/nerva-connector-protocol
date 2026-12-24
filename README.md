@@ -62,6 +62,10 @@ Every other signed message is closed: an unknown field refuses the message and e
 is announced as a name in the inventory's capability list, and its messages go only to a side that announced it. A new
 field in any other signed message needs every reader live before the first sender is released.
 
+A server keeps the last inventory it accepted. An older server can still read one that only adds a capability name, but
+versions before the one that keeps the sent object refuse a stored inventory with a new top-level field. Once a
+connector sends such a field, a server must not go back to one of those versions.
+
 ## Update request
 
 A connector whose installed updater can be asked to look for a release reports the `update-check` capability. The
