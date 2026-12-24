@@ -228,7 +228,9 @@ export class ConnectorHostArgumentValidation {
                 ? this.#bytes(values, bounds)
                 : rule === ConnectorHostArgumentRule.KeyChord
                     ? this.#key(values)
-                    : this.#writeOffset(values);
+                    : rule === ConnectorHostArgumentRule.WriteOffset
+                        ? this.#writeOffset(values)
+                        : this.#writeFinish(values);
             if (rejection !== null) {
                 return rejection;
             }
@@ -236,17 +238,15 @@ export class ConnectorHostArgumentValidation {
         return null;
     }
     static #bytes(values, bounds) {
-        const data = String(values['data']);
         if (values['encoding'] === ConnectorHostByteEncoding.Utf8) {
-            return this.#encoder.encode(data).byteLength <= bounds.chunkBytes
+            return this.#decodedBytes(values) <= bounds.chunkBytes
                 ? null
                 : this.#reject(`data must be at most ${bounds.chunkBytes} UTF-8 bytes${this.#chunks}`);
         }
-        if (!this.#base64.test(data)) {
+        if (!this.#base64.test(String(values['data']))) {
             return this.#reject('data must be canonical padded base64 when encoding is base64');
         }
-        const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
-        return (data.length / 4) * 3 - padding <= bounds.chunkBytes
+        return this.#decodedBytes(values) <= bounds.chunkBytes
             ? null
             : this.#reject(`data must decode to at most ${bounds.chunkBytes} bytes${this.#chunks}`);
     }
@@ -268,9 +268,43 @@ export class ConnectorHostArgumentValidation {
         const offset = values['offset'];
         return offset === undefined ||
             offset === '0' ||
-            values['mode'] === ConnectorHostWriteMode.Update
+            values['mode'] === ConnectorHostWriteMode.Update ||
+            values['mode'] === ConnectorHostWriteMode.Finish
             ? null
-            : this.#reject('an offset other than "0" needs mode update');
+            : this.#reject('an offset other than "0" needs mode update or finish');
+    }
+    /** Runs after the payload check, so `data` is well-formed for its encoding. */
+    static #writeFinish(values) {
+        const finish = values['finish'];
+        if ((values['mode'] === ConnectorHostWriteMode.Finish) !== (finish !== undefined)) {
+            return this.#reject('mode finish and the finish field are used together');
+        }
+        if (!this.#plain(finish)) {
+            return null;
+        }
+        const fields = Object.fromEntries(Object.entries(finish));
+        for (const name of ['sha256', 'expected']) {
+            const digest = fields[name];
+            if (digest !== undefined && !/^[a-f0-9]{64}$/u.test(String(digest))) {
+                return this.#reject(`finish.${name} must be 64 lowercase hexadecimal characters`);
+            }
+        }
+        if (fields['exclusive'] === true && fields['expected'] !== undefined) {
+            return this.#reject('finish.expected needs an existing destination, not exclusive');
+        }
+        const end = BigInt(String(values['offset'] ?? '0')) + BigInt(this.#decodedBytes(values));
+        return end === BigInt(String(fields['bytes']))
+            ? null
+            : this.#reject(`finish.bytes must be "${end}", where this last piece ends`);
+    }
+    /** The bytes `data` stands for; base64 was checked to be canonical before. */
+    static #decodedBytes(values) {
+        const data = String(values['data']);
+        if (values['encoding'] === ConnectorHostByteEncoding.Utf8) {
+            return this.#encoder.encode(data).byteLength;
+        }
+        const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+        return (data.length / 4) * 3 - padding;
     }
     static #phrase(alternative) {
         const optional = alternative.fields.filter((name) => !alternative.required.includes(name));

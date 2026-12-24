@@ -15,6 +15,11 @@ export declare const ConnectorHostCapability: {
      * `ConnectorHostStdioLimits`.
      */
     readonly ProcessStdioChannel: 'process-stdio-channel';
+    /**
+     * `file_write` accepts mode `finish`, which completes, checks and publishes a staged file in one operation, and
+     * `file_read` accepts `metadata`, which adds the file's own metadata to the answer.
+     */
+    readonly FileFinish: 'file-finish';
 };
 /** Allowed values derive from the current runtime mapping. */
 export type ConnectorHostCapability = (typeof ConnectorHostCapability)[keyof typeof ConnectorHostCapability];

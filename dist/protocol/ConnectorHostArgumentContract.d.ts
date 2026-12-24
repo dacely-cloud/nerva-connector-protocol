@@ -24,8 +24,10 @@ export declare const ConnectorHostArgumentRule: {
     readonly Bytes: 'bytes';
     /** `key` is one key, or a modifier chord when `action` is press. */
     readonly KeyChord: 'key-chord';
-    /** An `offset` other than `"0"` is accepted only with mode `update`. */
+    /** An `offset` other than `"0"` is accepted only with mode `update` or `finish`. */
     readonly WriteOffset: 'write-offset';
+    /** `finish` is present exactly with mode `finish`, and states the size this last piece completes. */
+    readonly WriteFinish: 'write-finish';
 };
 /** Allowed values derive from the current runtime mapping. */
 export type ConnectorHostArgumentRule = (typeof ConnectorHostArgumentRule)[keyof typeof ConnectorHostArgumentRule];

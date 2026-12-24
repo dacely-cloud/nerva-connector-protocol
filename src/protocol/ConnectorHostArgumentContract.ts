@@ -50,8 +50,10 @@ export const ConnectorHostArgumentRule = {
     Bytes: 'bytes',
     /** `key` is one key, or a modifier chord when `action` is press. */
     KeyChord: 'key-chord',
-    /** An `offset` other than `"0"` is accepted only with mode `update`. */
+    /** An `offset` other than `"0"` is accepted only with mode `update` or `finish`. */
     WriteOffset: 'write-offset',
+    /** `finish` is present exactly with mode `finish`, and states the size this last piece completes. */
+    WriteFinish: 'write-finish',
 } as const;
 
 /** Allowed values derive from the current runtime mapping. */
@@ -300,8 +302,9 @@ export class ConnectorHostArgumentContracts {
                         offset: this.#decimal,
                         maximumBytes: chunk,
                         snapshot: this.#snapshot(),
+                        metadata: { kind: Kind.True, nullable: false },
                     },
-                    ['offset', 'maximumBytes', 'snapshot'],
+                    ['offset', 'maximumBytes', 'snapshot', 'metadata'],
                 );
             case ConnectorHostTool.FileDigest:
                 return this.#contract(tool, { path: this.#nonEmpty, snapshot: this.#snapshot() });
@@ -314,10 +317,15 @@ export class ConnectorHostArgumentContracts {
                         encoding: this.#encoding,
                         mode: this.#choice(ConnectorHostWriteMode),
                         offset: this.#decimal,
+                        finish: this.#finish(),
                     },
-                    ['offset'],
+                    ['offset', 'finish'],
                     null,
-                    [ConnectorHostArgumentRule.Bytes, ConnectorHostArgumentRule.WriteOffset],
+                    [
+                        ConnectorHostArgumentRule.Bytes,
+                        ConnectorHostArgumentRule.WriteOffset,
+                        ConnectorHostArgumentRule.WriteFinish,
+                    ],
                 );
             case ConnectorHostTool.FileStat:
                 return this.#contract(
@@ -500,6 +508,34 @@ export class ConnectorHostArgumentContracts {
             sourceWidth: this.#integer(1, 65535),
             sourceHeight: this.#integer(1, 65535),
         });
+    }
+
+    /**
+     * What a `finish` write completes and where it goes.
+     *
+     * @remarks
+     * The connector writes the piece at `offset` of the staged `path`, flushes it, applies `permissions`, reads the
+     * whole staged file back and compares it with `bytes` and `sha256`, and only then moves it to `destination`. With
+     * `exclusive` the destination must not exist. `expected` is the SHA-256 of the present destination; when it does
+     * not match, nothing is moved. Comparing the destination and moving the file are two steps: a write by another
+     * program between them is replaced unseen. `exclusive` has no such gap. The computer's own approval for renaming
+     * (or, with `exclusive`, publishing) and for changing permissions applies as if each were its own request.
+     */
+    static #finish(): ConnectorHostRecordArgument {
+        const fields: ConnectorHostArgumentFields = {
+            destination: this.#nonEmpty,
+            exclusive: this.#boolean,
+            bytes: this.#decimal,
+            sha256: this.#text(64, 64),
+            permissions: this.#integer(0, 0o7777),
+            expected: this.#text(64, 64),
+        };
+        return {
+            kind: Kind.Record,
+            nullable: false,
+            fields,
+            required: ['destination', 'exclusive', 'bytes', 'sha256'],
+        };
     }
 
     /** A nested object whose fields are all required. */

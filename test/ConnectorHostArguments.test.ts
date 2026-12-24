@@ -345,7 +345,7 @@ const cases: readonly ArgumentCase[] = [
     {
         tool: ConnectorHostTool.FileWrite,
         arguments: { path: 'a', data: '', encoding: 'utf8', mode: 'append', offset: '4' },
-        rejection: 'an offset other than "0" needs mode update',
+        rejection: 'an offset other than "0" needs mode update or finish',
     },
     {
         tool: ConnectorHostTool.FileWrite,
@@ -678,4 +678,95 @@ test('a capability report keeps known names and drops names this reader does not
             Array.from({ length: 33 }, (_entry: unknown, index: number): string => `c${index}`),
         ),
     );
+});
+
+/** A write that ends a staged file of `size` bytes and moves it to `/work/a`. */
+function finishing(
+    finish: Readonly<Record<string, unknown>> = {},
+    write: Readonly<Record<string, unknown>> = {},
+): Readonly<Record<string, unknown>> {
+    return {
+        path: '/work/a.tmp',
+        data: 'abc',
+        encoding: 'utf8',
+        mode: 'finish',
+        finish: {
+            destination: '/work/a',
+            exclusive: false,
+            bytes: '3',
+            sha256: 'a'.repeat(64),
+            ...finish,
+        },
+        ...write,
+    };
+}
+
+function rejection(tool: ConnectorHostTool, value: unknown): string | null {
+    const check: ConnectorHostArgumentCheck = ConnectorHostArgumentValidation.check(
+        tool,
+        value,
+        ConnectorHostArgumentContracts.paired,
+    );
+    return check.valid ? null : check.message;
+}
+
+test('a finishing write names its destination, its whole size and its digest', (): void => {
+    const write = (value: unknown): string | null =>
+        rejection(ConnectorHostTool.FileWrite, value);
+    for (const accepted of [
+        finishing(),
+        finishing({ permissions: 0o644, expected: 'b'.repeat(64) }),
+        finishing({ exclusive: true }),
+        finishing({ bytes: '8' }, { offset: '5' }),
+        finishing({ bytes: '2' }, { data: 'QUI=', encoding: 'base64' }),
+        finishing({ bytes: '0' }, { data: '' }),
+    ]) {
+        assert.equal(write(accepted), null);
+    }
+    const { finish: _finish, ...bare } = finishing();
+    const together: string = 'mode finish and the finish field are used together';
+    assert.equal(write(bare), together);
+    assert.equal(write(finishing({}, { mode: 'create' })), together);
+    assert.equal(
+        write(finishing({ bytes: '4' })),
+        'finish.bytes must be "3", where this last piece ends',
+    );
+    assert.equal(
+        write(finishing({ sha256: 'A'.repeat(64) })),
+        'finish.sha256 must be 64 lowercase hexadecimal characters',
+    );
+    assert.equal(
+        write(finishing({ expected: 'z'.repeat(64) })),
+        'finish.expected must be 64 lowercase hexadecimal characters',
+    );
+    assert.equal(
+        write(finishing({ exclusive: true, expected: 'b'.repeat(64) })),
+        'finish.expected needs an existing destination, not exclusive',
+    );
+    for (const refused of [
+        finishing({ destination: '' }),
+        finishing({ permissions: 0o10000 }),
+        finishing({ force: true }),
+        ...['destination', 'exclusive', 'bytes', 'sha256'].map(
+            (name: string): Readonly<Record<string, unknown>> => {
+                const whole: Readonly<Record<string, unknown>> = finishing();
+                return {
+                    ...whole,
+                    finish: Object.fromEntries(
+                        Object.entries(Object(whole['finish'])).filter(
+                            ([key]: [string, unknown]): boolean => key !== name,
+                        ),
+                    ),
+                };
+            },
+        ),
+    ]) {
+        assert.match(write(refused) ?? 'accepted', /finish/u);
+    }
+});
+
+test('a file read may ask for the metadata of the same open file', (): void => {
+    const read = (value: unknown): string | null => rejection(ConnectorHostTool.FileRead, value);
+    assert.equal(read({ path: '/work/a', metadata: true }), null);
+    assert.notEqual(read({ path: '/work/a', metadata: false }), null);
 });

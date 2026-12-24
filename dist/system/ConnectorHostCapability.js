@@ -18,6 +18,11 @@ export const ConnectorHostCapability = {
      * `ConnectorHostStdioLimits`.
      */
     ProcessStdioChannel: 'process-stdio-channel',
+    /**
+     * `file_write` accepts mode `finish`, which completes, checks and publishes a staged file in one operation, and
+     * `file_read` accepts `metadata`, which adds the file's own metadata to the answer.
+     */
+    FileFinish: 'file-finish',
 };
 /** Reads a connector's reported capability list. */
 export class ConnectorHostCapabilities {

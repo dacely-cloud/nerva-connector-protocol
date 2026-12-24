@@ -13,12 +13,19 @@ export const ConnectorHostShell = {
 /** Allowed values derive from the current runtime mapping. */
 export type ConnectorHostShell = (typeof ConnectorHostShell)[keyof typeof ConnectorHostShell];
 
-/** File writes state creation, truncation, positioned update or append explicitly. */
+/**
+ * File writes state creation, truncation, positioned update, append or completion explicitly.
+ *
+ * @remarks
+ * `finish` writes the last piece of a private staged file and then puts that file in the place of its destination, in
+ * one operation. Only a connector that reports `file-finish` takes it.
+ */
 export const ConnectorHostWriteMode = {
     Create: 'create',
     Replace: 'replace',
     Update: 'update',
     Append: 'append',
+    Finish: 'finish',
 } as const;
 
 /** Allowed values derive from the current runtime mapping. */

@@ -8,12 +8,19 @@ export const ConnectorHostShell = {
     PowerShell: 'powershell',
     Pwsh: 'pwsh',
 };
-/** File writes state creation, truncation, positioned update or append explicitly. */
+/**
+ * File writes state creation, truncation, positioned update, append or completion explicitly.
+ *
+ * @remarks
+ * `finish` writes the last piece of a private staged file and then puts that file in the place of its destination, in
+ * one operation. Only a connector that reports `file-finish` takes it.
+ */
 export const ConnectorHostWriteMode = {
     Create: 'create',
     Replace: 'replace',
     Update: 'update',
     Append: 'append',
+    Finish: 'finish',
 };
 /** Byte payloads travel as UTF-8 text or canonical base64. */
 export const ConnectorHostByteEncoding = {
