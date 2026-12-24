@@ -31,11 +31,11 @@ export class ConnectorInventoryCodec {
             slot: ConnectorDeviceCodec.slot(value['slot']),
             leaseId: ConnectorDeviceCodec.nonce(value['leaseId']),
             leaseSha256: ConnectorEnrollmentCodec.digest(value['leaseSha256']),
-            specification: SystemSpecificationCodec.read(value['specification']),
+            specification: SystemSpecificationCodec.sent(value['specification']),
             signature: ConnectorEnrollmentCodec.binary(value['signature'], IdentityLengths.signature),
         };
     }
-    /** The exact receiver, current confirmed lease and normalized complete metadata are signed. */
+    /** The exact receiver, current confirmed lease and the metadata as the connector sent it are signed. */
     static payload(value) {
         return JSON.stringify([
             'nerva-connector:inventory',
@@ -45,7 +45,7 @@ export class ConnectorInventoryCodec {
             value.slot,
             value.leaseId,
             value.leaseSha256,
-            SystemSpecificationCodec.read(value.specification),
+            value.specification,
         ]);
     }
     /** An opaque ordered enrollment cursor cannot select another account. */

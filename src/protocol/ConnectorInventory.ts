@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
 import type { ConnectorHostTool, ConnectorHostPlatform } from './ConnectorHost.js';
-import type { SystemSpecification } from '../system/SystemSpecification.js';
+import type { SentSystemSpecification, SystemSpecification } from '../system/SystemSpecification.js';
 import type { ConnectorEnrollmentView } from './ConnectorEnrollment.js';
 
 /** Inventory is customer-reported metadata, never managed fleet qualification or an execution grant. */
@@ -34,7 +34,8 @@ export interface ConnectorInventoryPublication {
     readonly slot: number;
     readonly leaseId: string;
     readonly leaseSha256: string;
-    readonly specification: SystemSpecification;
+    /** Signed as it stands; its facts are read with `SystemSpecificationCodec.read`. */
+    readonly specification: SentSystemSpecification;
     readonly signature: string;
 }
 /** Pagination never accepts an account, provider or network address. */

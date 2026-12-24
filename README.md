@@ -51,6 +51,17 @@ transcripts, signing and verification. The authority signs the permit, the contr
 channel key the permit binds, and the device signs with its enrolled key, so the hops between them carry frames they
 can neither forge nor alter. A connector that serves channels reports the `process-stdio-channel` capability.
 
+## Inventory
+
+A connector signs the facts about its computer as it sends them. `ConnectorInventoryCodec.publication` checks them and
+keeps the object unchanged, so the signature also covers names this version does not know and a newer connector stays
+connected. Every hop passes that object on. `SystemSpecificationCodec.read` then gives only the facts this version
+knows.
+
+Every other signed message is closed: an unknown field refuses the message and ends the connection. So a new behaviour
+is announced as a name in the inventory's capability list, and its messages go only to a side that announced it. A new
+field in any other signed message needs every reader live before the first sender is released.
+
 ## Update request
 
 A connector whose installed updater can be asked to look for a release reports the `update-check` capability. The

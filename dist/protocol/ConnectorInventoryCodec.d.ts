@@ -4,7 +4,7 @@ import { type ConnectorInventoryPublication, type ConnectorInventoryQuery, type 
 export declare class ConnectorInventoryCodec {
     /** A publication has no account override or caller-controlled online state. */
     static publication(raw: unknown): ConnectorInventoryPublication;
-    /** The exact receiver, current confirmed lease and normalized complete metadata are signed. */
+    /** The exact receiver, current confirmed lease and the metadata as the connector sent it are signed. */
     static payload(value: Omit<ConnectorInventoryPublication, 'signature'>): string;
     /** An opaque ordered enrollment cursor cannot select another account. */
     static query(raw: unknown): ConnectorInventoryQuery;

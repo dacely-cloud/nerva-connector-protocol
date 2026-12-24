@@ -2,6 +2,8 @@
 export declare class Boundary {
     /** Only plain serialized records are supported at service boundaries. */
     static record(value: unknown, fields: readonly string[]): Readonly<Record<string, unknown>>;
+    /** A plain record of reported facts, which a newer sender may extend; the reader takes only the fields it knows. */
+    static report(value: unknown): Readonly<Record<string, unknown>>;
     /** Bounded opaque identifiers cannot become paths, commands, or arbitrary endpoints. */
     static id(value: unknown): string;
     /** Bounded display text remains data, never executable configuration. */

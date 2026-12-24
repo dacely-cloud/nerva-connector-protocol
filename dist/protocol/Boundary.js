@@ -4,11 +4,18 @@
 export class Boundary {
     /** Only plain serialized records are supported at service boundaries. */
     static record(value, fields) {
+        const record = Boundary.report(value);
+        if (Object.keys(record).some((key) => !fields.includes(key))) {
+            throw new Error('Invalid record');
+        }
+        return record;
+    }
+    /** A plain record of reported facts, which a newer sender may extend; the reader takes only the fields it knows. */
+    static report(value) {
         if (typeof value !== 'object' ||
             value === null ||
             Array.isArray(value) ||
-            Object.getPrototypeOf(value) !== Object.prototype ||
-            Object.keys(value).some((key) => !fields.includes(key))) {
+            Object.getPrototypeOf(value) !== Object.prototype) {
             throw new Error('Invalid record');
         }
         return value;

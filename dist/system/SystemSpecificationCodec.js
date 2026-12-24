@@ -8,21 +8,7 @@ import { SystemPlatform, GpuInventoryState, GpuVendor, } from './SystemSpecifica
 export class SystemSpecificationCodec {
     /** Unknown or unavailable GPUs never become an asserted empty successful inventory. */
     static read(raw) {
-        const value = Boundary.record(raw, [
-            'observedAtMs',
-            'platform',
-            'architecture',
-            'osRelease',
-            'cpuModel',
-            'logicalCpuCount',
-            'totalMemoryBytes',
-            'availableMemoryBytes',
-            'gpuState',
-            'gpus',
-            'usage',
-            'mcpServers',
-            'hostCapabilities',
-        ]);
+        const value = Boundary.report(raw);
         const platform = Object.values(SystemPlatform).find((entry) => entry.valueOf() === value['platform']);
         const gpuState = Object.values(GpuInventoryState).find((entry) => entry.valueOf() === value['gpuState']);
         const cpus = Boundary.count(value['logicalCpuCount'], 4096);
@@ -62,6 +48,21 @@ export class SystemSpecificationCodec {
             ...(mcpServers === undefined ? {} : { mcpServers }),
             ...(hostCapabilities === undefined ? {} : { hostCapabilities }),
         });
+    }
+    /**
+     * Validates the facts a connector sent and returns the same object, for its signature check and for passing on.
+     *
+     * @throws {Error} When a field this version knows is missing or invalid
+     */
+    static sent(raw) {
+        if (!this.#readable(raw)) {
+            throw new Error('Invalid remote system specification');
+        }
+        return raw;
+    }
+    static #readable(raw) {
+        this.read(raw);
+        return true;
     }
     /**
      * Validates one live usage sample against the computer it was taken on.

@@ -18,7 +18,15 @@ import { ConnectorHostCodec } from '../dist/protocol/ConnectorHostCodec.js';
 import { ConnectorHostObservationCodec } from '../dist/protocol/ConnectorHostObservationCodec.js';
 import { ConnectorHostObservedStartCodec } from '../dist/protocol/ConnectorHostObservedStartCodec.js';
 import { ConnectorHostObservationCapabilityTranscript } from '../dist/protocol/ConnectorHostObservationCapabilityTranscript.js';
+import { ConnectorDeviceCodec } from '../dist/protocol/ConnectorDeviceCodec.js';
 import { ConnectorInventoryCodec } from '../dist/protocol/ConnectorInventoryCodec.js';
+import { ConnectorUnpairCodec } from '../dist/protocol/ConnectorUnpair.js';
+import { SystemSpecificationCodec } from '../dist/system/SystemSpecificationCodec.js';
+import type { ConnectorInventoryPublication } from '../dist/protocol/ConnectorInventory.js';
+import { ConnectorOperationSchema } from '../dist/protocol/ConnectorOperationSchema.js';
+import { IdentityLengths } from '../dist/identity/IdentityFormat.js';
+import { ConnectorHostCapability } from '../dist/system/ConnectorHostCapability.js';
+import { GpuInventoryState, SystemPlatform } from '../dist/system/SystemSpecification.js';
 import { JointWorkspaceProof } from '../dist/workspace/JointWorkspaceProof.js';
 import { JointWorkspacePublicationProof } from '../dist/workspace/JointWorkspacePublicationProof.js';
 import { JointWorkspaceReceiptProof } from '../dist/workspace/JointWorkspaceReceiptProof.js';
@@ -165,4 +173,156 @@ test('the shared codecs and proof transcripts reproduce the results both product
             .digest('hex');
         assert.equal(digest, entry.sha256, `case ${index} ${entry.call}`);
     }
+});
+
+/** A word no current reader knows, as a newer connector could send it. */
+const later: string = 'a-later-word';
+
+/** Every copy of one message with the later word added in one place: as a field of an object or an entry of a word list. */
+function extended(value: unknown): readonly unknown[] {
+    if (Array.isArray(value)) {
+        const entries: readonly unknown[] = value;
+        const inner: readonly unknown[] = entries.flatMap(
+            (entry: unknown, index: number): readonly unknown[] =>
+                extended(entry).map((next: unknown): unknown => entries.with(index, next)),
+        );
+        return entries.every((entry: unknown): boolean => typeof entry === 'string')
+            ? [...inner, [...entries, later]]
+            : inner;
+    }
+    if (typeof value !== 'object' || value === null || value instanceof Uint8Array) {
+        return [];
+    }
+    return [
+        { ...value, [later]: later },
+        ...Object.entries(value).flatMap(([key, entry]: [string, unknown]): readonly unknown[] =>
+            extended(entry).map((next: unknown): unknown => ({ ...value, [key]: next })),
+        ),
+    ];
+}
+
+/** The readers a signed message passes before its signature is checked, with one valid message each. */
+function signedMessages(): readonly (readonly [string, (raw: unknown) => unknown, unknown])[] {
+    const publicKey: string = Buffer.alloc(IdentityLengths.publicKey, 1).toString('base64url');
+    const signature: string = Buffer.alloc(IdentityLengths.signature, 2).toString('base64url');
+    const nonce: string = Buffer.alloc(32, 3).toString('base64url');
+    const enrollmentId: string = `conn_${'a'.repeat(64)}`;
+    return [
+        ...cases
+            .filter(
+                (entry: GoldenCase): boolean =>
+                    entry.throws !== true &&
+                    /^(?:ConnectorHostCodec|ConnectorHostObservationCodec|ConnectorInventoryCodec)\./u.test(
+                        entry.call,
+                    ) &&
+                    typeof entry.args[0] === 'object' &&
+                    entry.args[0] !== null &&
+                    'signature' in entry.args[0],
+            )
+            .map((entry: GoldenCase): readonly [string, (raw: unknown) => unknown, unknown] => [
+                entry.call,
+                (raw: unknown): unknown => invoke(entry.call, [raw, ...entry.args.slice(1)]),
+                entry.args[0],
+            ]),
+        [
+            'ConnectorInventoryCodec.publication',
+            (raw: unknown): unknown => ConnectorInventoryCodec.publication(raw),
+            {
+                authorityId: 'authority',
+                environmentId: 'environment',
+                enrollmentId,
+                slot: 0,
+                leaseId: nonce,
+                leaseSha256: 'a'.repeat(64),
+                specification: {
+                    observedAtMs: '1',
+                    platform: SystemPlatform.Linux,
+                    architecture: 'x64',
+                    osRelease: 'release',
+                    cpuModel: 'model',
+                    logicalCpuCount: 1,
+                    totalMemoryBytes: '1',
+                    availableMemoryBytes: '1',
+                    gpuState: GpuInventoryState.Unavailable,
+                    gpus: [],
+                    mcpServers: [{ name: 'files', transport: 'stdio', enabled: true }],
+                    hostCapabilities: [ConnectorHostCapability.ProcessOutputWait],
+                },
+                signature,
+            },
+        ],
+        [
+            'ConnectorDeviceCodec.hello',
+            (raw: unknown): unknown => ConnectorDeviceCodec.hello(raw),
+            {
+                enrollmentId,
+                slot: 0,
+                operationSchema: ConnectorOperationSchema.ExplicitAdmission,
+                authorityId: 'authority',
+                environmentId: 'environment',
+                publicKey,
+                nonce,
+                issuedAtMs: '1',
+                signature,
+            },
+        ],
+        [
+            'ConnectorDeviceCodec.proof',
+            (raw: unknown): unknown => ConnectorDeviceCodec.proof(raw),
+            { enrollmentId, slot: 0, challengeId: nonce, signature },
+        ],
+        [
+            'ConnectorUnpairCodec.read',
+            (raw: unknown): unknown => ConnectorUnpairCodec.read(raw),
+            { authorityId: 'authority', publicKey, signature },
+        ],
+    ];
+}
+
+test('a word this reader does not know is never taken out of a signed message before its signature is checked', (): void => {
+    const messages: ReturnType<typeof signedMessages> = signedMessages();
+    for (const [name, read, message] of messages) {
+        assert.doesNotThrow((): unknown => read(message), name);
+        for (const newer of extended(message)) {
+            let kept: string;
+            try {
+                kept = JSON.stringify(tag(read(newer)));
+            } catch {
+                // Refusing the message outright is allowed: nothing is checked against a shortened text.
+                continue;
+            }
+            assert.ok(kept.includes(later), `${name} drops an unknown word: ${JSON.stringify(newer)}`);
+        }
+    }
+});
+
+test('an inventory with unknown words keeps its signed text through every hop, and only known facts are read', (): void => {
+    const [, , message] =
+        signedMessages().find(([name]: readonly [string, unknown, unknown]): boolean =>
+            name.startsWith('ConnectorInventoryCodec.'),
+        ) ?? assert.fail('No inventory in the fixture');
+    const sent: ConnectorInventoryPublication = ConnectorInventoryCodec.publication(message);
+    const newer: ConnectorInventoryPublication = ConnectorInventoryCodec.publication(
+        JSON.parse(
+            JSON.stringify({
+                ...sent,
+                specification: {
+                    [later]: { nested: [later] },
+                    ...sent.specification,
+                    hostCapabilities: [later, ConnectorHostCapability.ProcessOutputWait],
+                },
+            }),
+        ),
+    );
+    const hop: ConnectorInventoryPublication = ConnectorInventoryCodec.publication(
+        JSON.parse(JSON.stringify(newer)),
+    );
+    assert.equal(ConnectorInventoryCodec.payload(hop), ConnectorInventoryCodec.payload(newer));
+    assert.equal(
+        JSON.stringify(SystemSpecificationCodec.read(hop.specification)),
+        JSON.stringify({
+            ...SystemSpecificationCodec.read(sent.specification),
+            hostCapabilities: [ConnectorHostCapability.ProcessOutputWait],
+        }),
+    );
 });

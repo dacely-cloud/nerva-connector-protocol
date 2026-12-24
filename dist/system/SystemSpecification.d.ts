@@ -82,3 +82,14 @@ export interface SystemSpecification {
      */
     readonly hostCapabilities?: readonly ConnectorHostCapability[];
 }
+/**
+ * A computer's facts exactly as its connector sent and signed them.
+ *
+ * @remarks
+ * The object may hold names this version does not know, in the capability list and as further fields. The signature
+ * covers them, so the object is passed on and checked unchanged. `SystemSpecificationCodec.read` gives the facts this
+ * version knows.
+ */
+export type SentSystemSpecification = Omit<SystemSpecification, 'hostCapabilities'> & {
+    readonly hostCapabilities?: readonly string[];
+};

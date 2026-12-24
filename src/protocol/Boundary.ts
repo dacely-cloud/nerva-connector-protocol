@@ -8,12 +8,20 @@ export class Boundary {
         value: unknown,
         fields: readonly string[],
     ): Readonly<Record<string, unknown>> {
+        const record: Readonly<Record<string, unknown>> = Boundary.report(value);
+        if (Object.keys(record).some((key: string): boolean => !fields.includes(key))) {
+            throw new Error('Invalid record');
+        }
+        return record;
+    }
+
+    /** A plain record of reported facts, which a newer sender may extend; the reader takes only the fields it knows. */
+    public static report(value: unknown): Readonly<Record<string, unknown>> {
         if (
             typeof value !== 'object' ||
             value === null ||
             Array.isArray(value) ||
-            Object.getPrototypeOf(value) !== Object.prototype ||
-            Object.keys(value).some((key: string): boolean => !fields.includes(key))
+            Object.getPrototypeOf(value) !== Object.prototype
         ) {
             throw new Error('Invalid record');
         }

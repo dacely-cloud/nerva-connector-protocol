@@ -11,6 +11,7 @@ import {
     SystemPlatform,
     GpuInventoryState,
     GpuVendor,
+    type SentSystemSpecification,
     type SystemSpecification,
     type GpuSpecification,
     type GpuUsage,
@@ -21,21 +22,7 @@ import {
 export class SystemSpecificationCodec {
     /** Unknown or unavailable GPUs never become an asserted empty successful inventory. */
     public static read(raw: unknown): SystemSpecification {
-        const value: Readonly<Record<string, unknown>> = Boundary.record(raw, [
-            'observedAtMs',
-            'platform',
-            'architecture',
-            'osRelease',
-            'cpuModel',
-            'logicalCpuCount',
-            'totalMemoryBytes',
-            'availableMemoryBytes',
-            'gpuState',
-            'gpus',
-            'usage',
-            'mcpServers',
-            'hostCapabilities',
-        ]);
+        const value: Readonly<Record<string, unknown>> = Boundary.report(raw);
         const platform: SystemPlatform | undefined = Object.values(SystemPlatform).find(
             (entry: SystemPlatform): boolean => entry.valueOf() === value['platform'],
         );
@@ -88,6 +75,23 @@ export class SystemSpecificationCodec {
             ...(mcpServers === undefined ? {} : { mcpServers }),
             ...(hostCapabilities === undefined ? {} : { hostCapabilities }),
         });
+    }
+
+    /**
+     * Validates the facts a connector sent and returns the same object, for its signature check and for passing on.
+     *
+     * @throws {Error} When a field this version knows is missing or invalid
+     */
+    public static sent(raw: unknown): SentSystemSpecification {
+        if (!this.#readable(raw)) {
+            throw new Error('Invalid remote system specification');
+        }
+        return raw;
+    }
+
+    static #readable(raw: unknown): raw is SentSystemSpecification {
+        this.read(raw);
+        return true;
     }
 
     /**
