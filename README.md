@@ -55,7 +55,10 @@ can neither forge nor alter. A connector that serves channels reports the `proce
 
 A connector whose installed updater can be asked to look for a release reports the `update-check` capability. The
 request names no version and no address: the updater looks in its own signed feed, never installs an older release and
-answers requests at most about once a minute. A connector without the capability must not be sent one.
+answers at most one request an hour. A connector without the capability must not be sent one.
+
+While a verified update waits for the work running on the computer, the connector also reports `update-waiting`. It is
+a state, not a behaviour: a connector without it lacks nothing.
 
 ## Develop
 

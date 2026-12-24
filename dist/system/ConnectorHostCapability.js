@@ -23,6 +23,11 @@ export const ConnectorHostCapability = {
      * names no version and no address; the updater looks only where it always does and accepts only what it always does.
      */
     UpdateCheck: 'update-check',
+    /**
+     * A verified update is ready on the computer and installs when the work running there is done. This entry comes and
+     * goes with the update; a connector without it lacks nothing.
+     */
+    UpdateWaiting: 'update-waiting',
 };
 /** Reads a connector's reported capability list. */
 export class ConnectorHostCapabilities {
