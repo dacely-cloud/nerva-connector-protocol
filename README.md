@@ -51,6 +51,12 @@ transcripts, signing and verification. The authority signs the permit, the contr
 channel key the permit binds, and the device signs with its enrolled key, so the hops between them carry frames they
 can neither forge nor alter. A connector that serves channels reports the `process-stdio-channel` capability.
 
+## Update request
+
+A connector whose installed updater can be asked to look for a release reports the `update-check` capability. The
+request names no version and no address: the updater looks in its own signed feed, never installs an older release and
+answers requests at most about once a minute. A connector without the capability must not be sent one.
+
 ## Develop
 
 ```sh

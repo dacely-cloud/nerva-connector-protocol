@@ -15,6 +15,11 @@ export declare const ConnectorHostCapability: {
      * `ConnectorHostStdioLimits`.
      */
     readonly ProcessStdioChannel: 'process-stdio-channel';
+    /**
+     * The connector's installed updater can be asked over the device connection to look for a release now. The request
+     * names no version and no address; the updater looks only where it always does and accepts only what it always does.
+     */
+    readonly UpdateCheck: 'update-check';
 };
 /** Allowed values derive from the current runtime mapping. */
 export type ConnectorHostCapability = (typeof ConnectorHostCapability)[keyof typeof ConnectorHostCapability];
