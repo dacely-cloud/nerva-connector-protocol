@@ -66,6 +66,10 @@ A server keeps the last inventory it accepted. An older server can still read on
 versions before the one that keeps the sent object refuse a stored inventory with a new top-level field. Once a
 connector sends such a field, a server must not go back to one of those versions.
 
+The connector's own version travels as such a name too, for example `connector-0-1-55`; `system/ConnectorVersionName.js`
+writes and reads it. It is information for diagnostics. A connector reports it about itself, so nothing may be allowed or
+refused because of it.
+
 ## Update request
 
 A connector whose installed updater can be asked to look for a release reports the `update-check` capability. The
