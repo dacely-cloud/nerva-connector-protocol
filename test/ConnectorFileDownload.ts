@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
+import { fileUploadChecks } from './ConnectorFileUpload.ts';
 import type { PurposeSigner, PurposeVerifier } from '../dist/identity/PurposeSignature.js';
 import {
     ConnectorFileDownloadKind as Kind,
@@ -61,6 +62,10 @@ export function fileDownloadChecks(
         leaseId: body.leaseId,
         requestHash: Proof.requestHash(request),
     };
+
+    test('file upload binds preparation, release and signed publication to one approved write', (): void => {
+        fileUploadChecks(authority, device, verifier, body);
+    });
 
     test('file download binds the original request, authority, device, lease and terminal digest', (): void => {
         const permit: Permit = Proof.signPermit(authority, body);

@@ -8,6 +8,8 @@ export enum ConnectorFileAction {
     Stat = 'stat',
     List = 'list',
     Write = 'write',
+    /** Prepare a separately authorized create-only stream under a write grant. */
+    Receive = 'receive',
     Remove = 'remove',
     Mkdir = 'mkdir',
     Chmod = 'chmod',

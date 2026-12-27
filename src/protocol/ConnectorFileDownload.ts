@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-/** Existing host grants and scoped file roots are separate sources of read authority. */
+/** Existing host grants and scoped file roots are separate transfer authorities. */
 export const ConnectorFileDownloadSourceKind = {
     Host: 'host',
     Root: 'root',
@@ -31,21 +31,45 @@ export interface ConnectorFileDownloadRoot {
 /** Only the selected authority and its corresponding path can be requested. */
 export type ConnectorFileDownloadSource = ConnectorFileDownloadHost | ConnectorFileDownloadRoot;
 
-/** One file under the exact account binding the caller observed. No endpoint or executable is supplied. */
-export interface ConnectorFileDownloadRequest {
+/** Signed create-only intent. The exact byte count remains decimal text in jobs and permits. */
+export interface ConnectorFileTransferWrite {
+    /** Canonical nonnegative decimal byte count, including zero for an empty file. */
+    readonly size: string;
+    /** Lowercase SHA-256 of the complete staged contents. */
+    readonly sha256: string;
+}
+
+/** The connector path is the source on reads and the destination on writes. */
+interface ConnectorFileTransferTarget {
     readonly environmentId: string;
     readonly bindingSha256: string;
     readonly source: ConnectorFileDownloadSource;
 }
 
-/** First account message. The caller chooses a fresh 32-byte nonce for each original. */
+/** A read uses the original wire format and carries no mutation fields. */
+export interface ConnectorFileDownloadRead extends ConnectorFileTransferTarget {
+    readonly write?: never;
+}
+
+/** Create one new regular file at the authorized connector path. Replacement is never implied. */
+export interface ConnectorFileUploadRequest extends ConnectorFileTransferTarget {
+    readonly write: ConnectorFileTransferWrite;
+}
+
+/** Both directions use the same signed channel. Presence of the entire write intent selects upload. */
+export type ConnectorFileDownloadRequest = ConnectorFileDownloadRead | ConnectorFileUploadRequest;
+
+/**
+ * First account message. A read uses a fresh random transfer ID. For a write the SDK uses
+ * the SHA-256 of a fresh secret nonce so the original job also commits the release condition.
+ */
 export interface ConnectorFileDownloadStart {
-    /** Canonical unpadded base64url, also the downloadId of the read preparation. */
+    /** Canonical unpadded base64url, also the downloadId of the authorized preparation. */
     readonly transferId: string;
     readonly request: ConnectorFileDownloadRequest;
 }
 
-/** A permit names the successful read preparation, enrolled identity and current lease. */
+/** A permit names the successful file preparation, enrolled identity and current lease. */
 export interface ConnectorFileDownloadPermitBody extends ConnectorFileDownloadStart {
     readonly authorityId: string;
     readonly accountSha256: string;
@@ -70,12 +94,13 @@ export interface ConnectorFileDownloadPermit extends ConnectorFileDownloadPermit
 export const ConnectorFileDownloadKind = {
     Permit: 'permit',
     Credit: 'credit',
+    Commit: 'commit',
     Opened: 'opened',
     Receipt: 'receipt',
     Failed: 'failed',
 } as const;
 
-/** The discriminants of the text controls on a download socket. */
+/** The discriminants of the text controls on a transfer socket. */
 export type ConnectorFileDownloadKind =
     (typeof ConnectorFileDownloadKind)[keyof typeof ConnectorFileDownloadKind];
 
@@ -93,6 +118,17 @@ export interface ConnectorFileDownloadCredit {
     readonly offset: bigint;
 }
 
+/**
+ * One-use authorization to publish a completed write. The sender releases the nonce only
+ * after the source, ownership and digest checks. Do not log or persist this frame.
+ */
+export interface ConnectorFileDownloadCommit {
+    readonly kind: typeof ConnectorFileDownloadKind.Commit;
+    readonly transferId: string;
+    /** Canonical unpadded base64url of the 32 private bytes committed by the transfer ID. */
+    readonly nonce: string;
+}
+
 /** Every device signature refers to the original lease, including after a permit renewal. */
 export interface ConnectorFileDownloadIdentity {
     readonly transferId: string;
@@ -102,7 +138,7 @@ export interface ConnectorFileDownloadIdentity {
     readonly requestHash: string;
 }
 
-/** Descriptor size in bytes, before any binary messages. */
+/** Exact source or expected destination size in bytes, before any binary messages. */
 export interface ConnectorFileDownloadOpened extends ConnectorFileDownloadIdentity {
     readonly kind: typeof ConnectorFileDownloadKind.Opened;
     /** Exact bytes in the original descriptor, including zero for an empty file. */
@@ -110,23 +146,34 @@ export interface ConnectorFileDownloadOpened extends ConnectorFileDownloadIdenti
     readonly signature: string;
 }
 
-/** The device signs success only after reading the unchanged source and checking its final size. */
+/** The device signs success after a stable read or a verified atomic create, never before publication. */
 export interface ConnectorFileDownloadReceipt extends ConnectorFileDownloadIdentity {
     readonly kind: typeof ConnectorFileDownloadKind.Receipt;
-    /** Exact bytes read, which the receiving sink must independently count. */
+    /** Exact bytes transferred, independently counted by both endpoints. */
     readonly size: bigint;
     /** Lowercase SHA-256 of file bytes only, in transmission order. */
     readonly sha256: string;
     readonly signature: string;
 }
 
+/** Public failure information is limited to a confirmed create conflict. */
+export const ConnectorFileDownloadFailure = {
+    Exists: 'exists',
+} as const;
+
+/** The signed reason discriminants supported by this protocol. */
+export type ConnectorFileDownloadFailure =
+    (typeof ConnectorFileDownloadFailure)[keyof typeof ConnectorFileDownloadFailure];
+
 /** Terminal refusal, including failure before an open. No host or path diagnostics cross the link. */
 export interface ConnectorFileDownloadFailed extends ConnectorFileDownloadIdentity {
     readonly kind: typeof ConnectorFileDownloadKind.Failed;
+    /** Only a failed create may report an existing destination. */
+    readonly reason?: ConnectorFileDownloadFailure;
     readonly signature: string;
 }
 
-/** A device opens once, then reports either a verified read or a terminal failure. */
+/** A device can refuse before opening or sign the result after one opening. */
 export type ConnectorFileDownloadDeviceFrame =
     | ConnectorFileDownloadOpened
     | ConnectorFileDownloadReceipt
@@ -136,6 +183,7 @@ export type ConnectorFileDownloadDeviceFrame =
 export type ConnectorFileDownloadControl =
     | ConnectorFileDownloadPermitFrame
     | ConnectorFileDownloadCredit
+    | ConnectorFileDownloadCommit
     | ConnectorFileDownloadDeviceFrame;
 
 /** All routes are relative to an existing authenticated origin. Device uses the existing tunnel. */
@@ -164,8 +212,10 @@ export type ConnectorFileDownloadProtocol =
 /** Only the preparation path accepts these arguments, outside ordinary host tool discovery. */
 export interface ConnectorFileDownloadHostArguments {
     readonly path: string;
-    /** Nonce of this preparation. Only a matching signed permit can consume it. */
+    /** The transfer ID commits the release nonce on writes. Only a signed permit can consume it. */
     readonly downloadId: string;
+    /** Present only for the dedicated FileWrite preparation. */
+    readonly write?: ConnectorFileTransferWrite;
 }
 
 /** Keep each frame's own discriminant and fields while signing it. */

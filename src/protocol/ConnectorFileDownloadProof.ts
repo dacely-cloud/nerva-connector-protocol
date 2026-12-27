@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { IdentityLengths, SignaturePurpose } from '../identity/IdentityFormat.js';
 import type { PurposeSigner, PurposeVerifier } from '../identity/PurposeSignature.js';
+import { ConnectorDeviceCodec as Device } from './ConnectorDeviceCodec.js';
 import { ConnectorEnrollmentCodec as Identity } from './ConnectorEnrollmentCodec.js';
 import {
     ConnectorFileDownloadKind as Kind,
+    type ConnectorFileDownloadCommit as Commit,
     type ConnectorFileDownloadDeviceFrame as DeviceFrame,
     type ConnectorFileDownloadFailed as Failed,
     type ConnectorFileDownloadOpened as Opened,
@@ -14,14 +17,15 @@ import {
     type ConnectorFileDownloadReceipt as Receipt,
     type ConnectorFileDownloadRequest as Request,
     type ConnectorFileDownloadUnsigned as Unsigned,
+    type ConnectorFileTransferWrite as Write,
 } from './ConnectorFileDownload.js';
 import { ConnectorFileDownloadCodec as Codec } from './ConnectorFileDownloadCodec.js';
 import { ConnectorFileProof } from './ConnectorFileProof.js';
 import { ConnectorHostStdioLimits as Channel } from './ConnectorHostStdio.js';
 
 /**
- * Purpose-bound authority permits and device proofs for one ordered read.
- * Only the original and terminal controls need signatures. The receiver hashes all binary
+ * Purpose-bound authority permits and device proofs for one ordered transfer.
+ * The opening and terminal proofs cover the authorized request. The receiver hashes all binary
  * messages in order and compares both the size and the digest before publishing anything.
  */
 export class ConnectorFileDownloadProof {
@@ -30,6 +34,34 @@ export class ConnectorFileDownloadProof {
     /** Commit the complete validated request, including the original authorization and exact path. */
     public static requestHash(request: Request): string {
         return ConnectorFileProof.digest(JSON.stringify(Codec.request(request)));
+    }
+
+    /**
+     * Derive the upload transfer ID from the SDK's fresh 32-byte nonce.
+     * Only the unpadded base64url SHA-256 enters preparation, permits and device proofs.
+     */
+    public static commitHash(nonce: string): string {
+        const bytes: Buffer = Buffer.from(Device.nonce(nonce), 'base64url');
+        return createHash('sha256').update(bytes).digest('base64url');
+    }
+
+    /**
+     * Verify the SDK's publication release against the exact signed write preparation.
+     * The stream owner consumes it once after checking all bytes, current authority and source.
+     * @throws When the transfer is a read, belongs to another original or has the wrong nonce.
+     */
+    public static verifyCommit(original: Permit, value: Commit): void {
+        const frame: Commit = Codec.commit(value);
+        if (
+            original.request.write === undefined ||
+            frame.transferId !== original.transferId ||
+            !timingSafeEqual(
+                Buffer.from(frame.transferId, 'base64url'),
+                Buffer.from(this.commitHash(frame.nonce), 'base64url'),
+            )
+        ) {
+            throw new Error('File transfer commit rejected');
+        }
     }
 
     /** Sign one authorized preparation or renewal. The caller retains ownership of the authority key. */
@@ -83,7 +115,7 @@ export class ConnectorFileDownloadProof {
         }
     }
 
-    /** Bind the verified source descriptor size in bytes to this device and original lease. */
+    /** Bind the source or expected destination byte count to the device and original lease. */
     public static signOpened(key: PurposeSigner, body: Unsigned<Opened>): Opened {
         const frame: DeviceFrame = Codec.captureDevice(body, this.#placeholder);
         if (frame.kind !== Kind.Opened) {
@@ -95,7 +127,7 @@ export class ConnectorFileDownloadProof {
         });
     }
 
-    /** Sign the exact byte count and digest after the source has passed its final freshness check. */
+    /** Sign the final count and digest after the stable read or successful atomic create. */
     public static signReceipt(key: PurposeSigner, body: Unsigned<Receipt>): Receipt {
         const frame: DeviceFrame = Codec.captureDevice(body, this.#placeholder);
         if (frame.kind !== Kind.Receipt) {
@@ -142,12 +174,16 @@ export class ConnectorFileDownloadProof {
         purpose: SignaturePurpose,
     ): void {
         const frame: DeviceFrame = Codec.deviceValue(wire);
+        const write: Write | undefined = original.request.write;
         if (
             frame.kind !== kind ||
             frame.transferId !== original.transferId ||
             frame.enrollmentId !== original.enrollmentId ||
             frame.leaseId !== original.leaseId ||
             frame.requestHash !== this.requestHash(original.request) ||
+            (frame.kind === Kind.Failed && frame.reason !== undefined && !write) ||
+            (write !== undefined && frame.kind !== Kind.Failed && frame.size.toString() !== write.size) ||
+            (write !== undefined && frame.kind === Kind.Receipt && frame.sha256 !== write.sha256) ||
             !verifier.verify(purpose, original.devicePublicKey, this.#device(frame), frame.signature)
         ) {
             throw new Error('File download device proof rejected');
@@ -185,6 +221,7 @@ export class ConnectorFileDownloadProof {
             frame.requestHash,
             ...(frame.kind === Kind.Failed ? [] : [frame.size.toString()]),
             ...(frame.kind === Kind.Receipt ? [frame.sha256] : []),
+            ...(frame.kind === Kind.Failed && frame.reason !== undefined ? [frame.reason] : []),
         ]));
     }
 }

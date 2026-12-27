@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
 // SPDX-License-Identifier: LicenseRef-Proprietary
-/** Existing host grants and scoped file roots are separate sources of read authority. */
+/** Existing host grants and scoped file roots are separate transfer authorities. */
 export const ConnectorFileDownloadSourceKind = {
     Host: 'host',
     Root: 'root',
@@ -9,9 +9,14 @@ export const ConnectorFileDownloadSourceKind = {
 export const ConnectorFileDownloadKind = {
     Permit: 'permit',
     Credit: 'credit',
+    Commit: 'commit',
     Opened: 'opened',
     Receipt: 'receipt',
     Failed: 'failed',
+};
+/** Public failure information is limited to a confirmed create conflict. */
+export const ConnectorFileDownloadFailure = {
+    Exists: 'exists',
 };
 /** All routes are relative to an existing authenticated origin. Device uses the existing tunnel. */
 export const ConnectorFileDownloadRoute = {

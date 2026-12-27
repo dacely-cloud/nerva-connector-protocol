@@ -1,4 +1,4 @@
-import { type ConnectorFileDownloadControl as Control, type ConnectorFileDownloadCredit as Credit, type ConnectorFileDownloadDeviceFrame as DeviceFrame, type ConnectorFileDownloadFailed as Failed, type ConnectorFileDownloadHostArguments as HostArguments, type ConnectorFileDownloadOpened as Opened, type ConnectorFileDownloadPermit as Permit, type ConnectorFileDownloadPermitBody as PermitBody, type ConnectorFileDownloadReceipt as Receipt, type ConnectorFileDownloadRequest as Request, type ConnectorFileDownloadStart as Start, type ConnectorFileDownloadUnsigned as Unsigned } from './ConnectorFileDownload.js';
+import { type ConnectorFileDownloadCommit as Commit, type ConnectorFileDownloadControl as Control, type ConnectorFileDownloadCredit as Credit, type ConnectorFileDownloadDeviceFrame as DeviceFrame, type ConnectorFileDownloadFailed as Failed, type ConnectorFileDownloadHostArguments as HostArguments, type ConnectorFileDownloadOpened as Opened, type ConnectorFileDownloadPermit as Permit, type ConnectorFileDownloadPermitBody as PermitBody, type ConnectorFileDownloadRead as Read, type ConnectorFileDownloadReceipt as Receipt, type ConnectorFileDownloadRequest as Request, type ConnectorFileDownloadStart as Start, type ConnectorFileDownloadUnsigned as Unsigned, type ConnectorFileTransferWrite as Write, type ConnectorFileUploadRequest as Upload } from './ConnectorFileDownload.js';
 /**
  * Strict JSON boundary for the two authenticated hops and their shared stream.
  * All decoded records are detached. Decimal text is the only wire form of exact quantities.
@@ -8,10 +8,16 @@ export declare class ConnectorFileDownloadCodec {
     #private;
     /** A nonce may start with '-' or '_', which cannot begin a file request identifier. */
     static requestId(transferId: string): string;
-    /** A prepared host read selects one whole file, with no range, process or endpoint fields. */
+    /** Canonical decimal bytes and SHA-256, shared by the host and scoped write lanes. */
+    static write(raw: unknown): Write;
+    /** The caller checks that the original grant names FileWrite exactly when write is present. */
     static hostArguments(raw: unknown): HostArguments;
-    /** Validate and detach the host grant or full root authorization without granting access. */
+    /** Capture either direction without interpreting absent or malformed write fields as a read. */
     static request(raw: unknown): Request;
+    /** A download-only API accepts no publication fields. */
+    static readRequest(raw: unknown): Read;
+    /** An upload always names one new file, its exact size and the expected source digest. */
+    static uploadRequest(raw: unknown): Upload;
     /** Read one fresh account request. The authenticated caller supplies the account identity. */
     static start(raw: unknown): Start;
     /** Decode exact quantities and key encodings. Verify the signature before using the permit. */
@@ -28,6 +34,8 @@ export declare class ConnectorFileDownloadCodec {
     static failed(raw: unknown): Failed;
     /** Read an exclusive byte offset. The sender checks it against requested and consumed bytes. */
     static credit(raw: unknown): Credit;
+    /** Read a publication release without disclosing the secret in a diagnostic. */
+    static commit(raw: unknown): Commit;
     /** The receiver still enforces direction, ordering, granted offsets and the live binding. */
     static control(raw: unknown): Control;
     /** Check and detach the exact typed fields that will be signed. */

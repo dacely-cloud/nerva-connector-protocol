@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
+import type { ConnectorFileTransferWrite } from './ConnectorFileDownload.js';
 import type { ConnectorFileKind } from './ConnectorFileTypes.js';
 
 import type {
@@ -104,6 +105,13 @@ export interface ConnectorFileWrite extends ConnectorFileTarget {
     readonly mode: ConnectorWriteMode;
     readonly dataBase64: string;
 }
+/** Authorized preparation for a single create-only stream. No inline bytes or replacement mode. */
+export interface ConnectorFileReceive extends ConnectorFileTarget {
+    readonly action: ConnectorFileAction.Receive;
+    /** The SDK's commitment to a transfer-specific publication nonce. */
+    readonly downloadId: string;
+    readonly write: ConnectorFileTransferWrite;
+}
 /** Removal never follows links, crosses mounts or removes the granted root itself. */
 export interface ConnectorFileRemove extends ConnectorFileTarget {
     readonly action: ConnectorFileAction.Remove;
@@ -131,6 +139,7 @@ export type ConnectorFileRequest<Integer extends bigint | string = bigint> =
     | ConnectorFileStat
     | ConnectorFileList<Integer>
     | ConnectorFileWrite
+    | ConnectorFileReceive
     | ConnectorFileRemove
     | ConnectorFileMkdir
     | ConnectorFileChmod
@@ -153,6 +162,12 @@ export interface ConnectorFileReadResult<Integer extends bigint | string = bigin
 /** A prepared download carries no file bytes or preliminary metadata on the job channel. */
 export interface ConnectorFileDownloadResult {
     readonly action: ConnectorFileAction.Read;
+    readonly requestId: string;
+    readonly downloadId: string;
+}
+/** A completed preparation acknowledges the original intent. Publication needs a signed receipt. */
+export interface ConnectorFileReceiveResult {
+    readonly action: ConnectorFileAction.Receive;
     readonly requestId: string;
     readonly downloadId: string;
 }
@@ -208,6 +223,7 @@ export type ConnectorFileOutput<Integer extends bigint | string = bigint> =
     | ConnectorFileStatResult<Integer>
     | ConnectorFileListResult<Integer>
     | ConnectorFileWriteResult<Integer>
+    | ConnectorFileReceiveResult
     | ConnectorFileRemoveResult<Integer>
     | ConnectorFileMkdirResult
     | ConnectorFileChmodResult<Integer>

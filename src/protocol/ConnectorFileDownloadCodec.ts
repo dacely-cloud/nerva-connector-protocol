@@ -8,8 +8,10 @@ import { ConnectorAuthorizationCodec as Authorization } from './ConnectorAuthori
 import { ConnectorDeviceCodec as Device } from './ConnectorDeviceCodec.js';
 import { ConnectorEnrollmentCodec as Identity } from './ConnectorEnrollmentCodec.js';
 import {
+    ConnectorFileDownloadFailure as Failure,
     ConnectorFileDownloadKind as Kind,
     ConnectorFileDownloadSourceKind as SourceKind,
+    type ConnectorFileDownloadCommit as Commit,
     type ConnectorFileDownloadControl as Control,
     type ConnectorFileDownloadCredit as Credit,
     type ConnectorFileDownloadDeviceFrame as DeviceFrame,
@@ -18,11 +20,14 @@ import {
     type ConnectorFileDownloadOpened as Opened,
     type ConnectorFileDownloadPermit as Permit,
     type ConnectorFileDownloadPermitBody as PermitBody,
+    type ConnectorFileDownloadRead as Read,
     type ConnectorFileDownloadReceipt as Receipt,
     type ConnectorFileDownloadRequest as Request,
     type ConnectorFileDownloadSource as Source,
     type ConnectorFileDownloadStart as Start,
     type ConnectorFileDownloadUnsigned as Unsigned,
+    type ConnectorFileTransferWrite as Write,
+    type ConnectorFileUploadRequest as Upload,
 } from './ConnectorFileDownload.js';
 import { ConnectorFilesCodec } from './ConnectorFilesCodec.js';
 import { ConnectorHostTool } from './ConnectorHost.js';
@@ -49,17 +54,32 @@ export class ConnectorFileDownloadCodec {
         return Boundary.id(`download:${Device.nonce(transferId)}`);
     }
 
-    /** A prepared host read selects one whole file, with no range, process or endpoint fields. */
+    /** Canonical decimal bytes and SHA-256, shared by the host and scoped write lanes. */
+    public static write(raw: unknown): Write {
+        return ConnectorFilesCodec.transferWrite(raw);
+    }
+
+    /** The caller checks that the original grant names FileWrite exactly when write is present. */
     public static hostArguments(raw: unknown): HostArguments {
-        const value: Readonly<Record<string, unknown>> = Data.record(raw, ['path', 'downloadId']);
+        const write: boolean = this.#has(raw, 'write');
+        const value: Readonly<Record<string, unknown>> = Data.record(
+            raw,
+            write ? ['path', 'downloadId', 'write'] : ['path', 'downloadId'],
+        );
         return Object.freeze({
             path: this.#hostPath(value['path']),
             downloadId: Device.nonce(value['downloadId']),
+            ...(write ? { write: this.write(value['write']) } : {}),
         });
     }
 
-    /** Validate and detach the host grant or full root authorization without granting access. */
+    /** Capture either direction without interpreting absent or malformed write fields as a read. */
     public static request(raw: unknown): Request {
+        return this.#has(raw, 'write') ? this.uploadRequest(raw) : this.readRequest(raw);
+    }
+
+    /** A download-only API accepts no publication fields. */
+    public static readRequest(raw: unknown): Read {
         const value: Readonly<Record<string, unknown>> = Data.record(raw, [
             'environmentId', 'bindingSha256', 'source',
         ]);
@@ -68,6 +88,19 @@ export class ConnectorFileDownloadCodec {
             bindingSha256: Identity.digest(value['bindingSha256']),
             source: this.#source(value['source']),
         });
+    }
+
+    /** An upload always names one new file, its exact size and the expected source digest. */
+    public static uploadRequest(raw: unknown): Upload {
+        const value: Readonly<Record<string, unknown>> = Data.record(raw, [
+            'environmentId', 'bindingSha256', 'source', 'write',
+        ]);
+        const { write, ...target }: Readonly<Record<string, unknown>> = value;
+        const captured: Read = this.readRequest(target);
+        if (captured.source.kind === SourceKind.Root && captured.source.path === '.') {
+            throw new Error('Invalid scoped file destination');
+        }
+        return Object.freeze({ ...captured, write: this.write(write) });
     }
 
     /** Read one fresh account request. The authenticated caller supplies the account identity. */
@@ -128,6 +161,21 @@ export class ConnectorFileDownloadCodec {
             throw new Error('Expected a file download credit');
         }
         return frame;
+    }
+
+    /** Read a publication release without disclosing the secret in a diagnostic. */
+    public static commit(raw: unknown): Commit {
+        const row: Readonly<Record<string, unknown>> = Data.record(raw, [
+            'kind', 'transferId', 'nonce',
+        ]);
+        if (row['kind'] !== Kind.Commit) {
+            throw new Error('Expected a file transfer commit');
+        }
+        return Object.freeze({
+            kind: Kind.Commit,
+            transferId: Device.nonce(row['transferId']),
+            nonce: Device.nonce(row['nonce']),
+        });
     }
 
     /** The receiver still enforces direction, ordering, granted offsets and the live binding. */
@@ -244,6 +292,9 @@ export class ConnectorFileDownloadCodec {
             const row: Readonly<Record<string, unknown>> = Data.record(raw, ['kind', 'permit']);
             return Object.freeze({ kind, permit: this.#permit(row['permit'], typed) });
         }
+        if (kind === Kind.Commit) {
+            return this.commit(raw);
+        }
         if (kind === Kind.Credit) {
             const row: Readonly<Record<string, unknown>> = Data.record(raw, [
                 'kind', 'transferId', 'offset',
@@ -268,11 +319,14 @@ export class ConnectorFileDownloadCodec {
         } else if (kind !== Kind.Failed) {
             throw new Error('Unknown file download frame');
         }
+        if (kind === Kind.Failed && this.#has(raw, 'reason')) {
+            fields.push('reason');
+        }
         if (signature === undefined) {
             fields.push('signature');
         }
         const value: Readonly<Record<string, unknown>> = Data.record(raw, fields);
-        const identity: Omit<Failed, 'kind'> = {
+        const identity: Omit<Failed, 'kind' | 'reason'> = {
             transferId: Device.nonce(value['transferId']),
             enrollmentId: Identity.id(value['enrollmentId']),
             leaseId: Device.nonce(value['leaseId']),
@@ -280,12 +334,22 @@ export class ConnectorFileDownloadCodec {
             signature: Identity.binary(signature ?? value['signature'], IdentityLengths.signature),
         };
         if (kind === Kind.Failed) {
-            return Object.freeze({ kind, ...identity });
+            if (!Object.hasOwn(value, 'reason')) {
+                return Object.freeze({ kind, ...identity });
+            }
+            if (value['reason'] !== Failure.Exists) {
+                throw new Error('Unknown file transfer failure');
+            }
+            return Object.freeze({ kind, ...identity, reason: Failure.Exists });
         }
         const size: bigint = this.#integer(value['size'], typed);
         return kind === Kind.Opened
             ? Object.freeze({ kind, ...identity, size })
             : Object.freeze({ kind: Kind.Receipt, ...identity, size, sha256: Identity.digest(value['sha256']) });
+    }
+
+    static #has(raw: unknown, key: string): boolean {
+        return typeof raw === 'object' && raw !== null && Object.hasOwn(raw, key);
     }
 
     static #kind(raw: unknown): string {

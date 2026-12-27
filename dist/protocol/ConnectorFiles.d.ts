@@ -1,3 +1,4 @@
+import type { ConnectorFileTransferWrite } from './ConnectorFileDownload.js';
 import type { ConnectorFileKind } from './ConnectorFileTypes.js';
 import type { ConnectorFileAction, ConnectorFileTarget, ConnectorFileMetadata, ConnectorWriteMode } from './ConnectorFileTypes.js';
 import type { ConnectorUploadRequest, ConnectorUploadOutput } from './ConnectorUpload.js';
@@ -85,6 +86,13 @@ export interface ConnectorFileWrite extends ConnectorFileTarget {
     readonly mode: ConnectorWriteMode;
     readonly dataBase64: string;
 }
+/** Authorized preparation for a single create-only stream. No inline bytes or replacement mode. */
+export interface ConnectorFileReceive extends ConnectorFileTarget {
+    readonly action: ConnectorFileAction.Receive;
+    /** The SDK's commitment to a transfer-specific publication nonce. */
+    readonly downloadId: string;
+    readonly write: ConnectorFileTransferWrite;
+}
 /** Removal never follows links, crosses mounts or removes the granted root itself. */
 export interface ConnectorFileRemove extends ConnectorFileTarget {
     readonly action: ConnectorFileAction.Remove;
@@ -106,7 +114,7 @@ export interface ConnectorFileRename extends ConnectorFileTarget {
     readonly mode: ConnectorWriteMode;
 }
 /** Only named locally granted filesystem operations are supported. */
-export type ConnectorFileRequest<Integer extends bigint | string = bigint> = ConnectorFileDescribe | ConnectorFileRead<Integer> | ConnectorFileStat | ConnectorFileList<Integer> | ConnectorFileWrite | ConnectorFileRemove | ConnectorFileMkdir | ConnectorFileChmod | ConnectorFileRename | ConnectorUploadRequest<Integer>;
+export type ConnectorFileRequest<Integer extends bigint | string = bigint> = ConnectorFileDescribe | ConnectorFileRead<Integer> | ConnectorFileStat | ConnectorFileList<Integer> | ConnectorFileWrite | ConnectorFileReceive | ConnectorFileRemove | ConnectorFileMkdir | ConnectorFileChmod | ConnectorFileRename | ConnectorUploadRequest<Integer>;
 /** Profile replies expose no local paths or secrets. */
 export interface ConnectorFileDescription<Integer extends bigint | string = bigint> extends ConnectorFileDescribe {
     readonly profile: ConnectorFileProfile<Integer>;
@@ -122,6 +130,12 @@ export interface ConnectorFileReadResult<Integer extends bigint | string = bigin
 /** A prepared download carries no file bytes or preliminary metadata on the job channel. */
 export interface ConnectorFileDownloadResult {
     readonly action: ConnectorFileAction.Read;
+    readonly requestId: string;
+    readonly downloadId: string;
+}
+/** A completed preparation acknowledges the original intent. Publication needs a signed receipt. */
+export interface ConnectorFileReceiveResult {
+    readonly action: ConnectorFileAction.Receive;
     readonly requestId: string;
     readonly downloadId: string;
 }
@@ -170,7 +184,7 @@ export interface ConnectorFileRenameResult<Integer extends bigint | string = big
     readonly metadata: ConnectorFileMetadata<Integer>;
 }
 /** Successful results share the original request identity. */
-export type ConnectorFileOutput<Integer extends bigint | string = bigint> = ConnectorFileDescription<Integer> | ConnectorFileReadResult<Integer> | ConnectorFileDownloadResult | ConnectorFileStatResult<Integer> | ConnectorFileListResult<Integer> | ConnectorFileWriteResult<Integer> | ConnectorFileRemoveResult<Integer> | ConnectorFileMkdirResult | ConnectorFileChmodResult<Integer> | ConnectorFileRenameResult<Integer> | ConnectorUploadOutput<Integer>;
+export type ConnectorFileOutput<Integer extends bigint | string = bigint> = ConnectorFileDescription<Integer> | ConnectorFileReadResult<Integer> | ConnectorFileDownloadResult | ConnectorFileStatResult<Integer> | ConnectorFileListResult<Integer> | ConnectorFileWriteResult<Integer> | ConnectorFileReceiveResult | ConnectorFileRemoveResult<Integer> | ConnectorFileMkdirResult | ConnectorFileChmodResult<Integer> | ConnectorFileRenameResult<Integer> | ConnectorUploadOutput<Integer>;
 /** Result envelopes do not serialize raw native errors. */
 export interface ConnectorFileSuccess<Integer extends bigint | string = bigint> {
     readonly ok: true;

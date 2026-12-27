@@ -8,6 +8,8 @@ export var ConnectorFileAction;
     ConnectorFileAction["Stat"] = "stat";
     ConnectorFileAction["List"] = "list";
     ConnectorFileAction["Write"] = "write";
+    /** Prepare a separately authorized create-only stream under a write grant. */
+    ConnectorFileAction["Receive"] = "receive";
     ConnectorFileAction["Remove"] = "remove";
     ConnectorFileAction["Mkdir"] = "mkdir";
     ConnectorFileAction["Chmod"] = "chmod";

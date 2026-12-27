@@ -20,7 +20,7 @@ export const ConnectorHostCapability = {
      * `ConnectorHostStdioLimits`.
      */
     ProcessStdioChannel: 'process-stdio-channel',
-    /** A prepared host or rooted read can stream on a dedicated file download channel. */
+    /** A prepared, authorized host or rooted read or create can use the file transfer channel. */
     FileDownload: 'file-download',
     /**
      * The connector's installed updater can be asked over the device connection to look for a release now. The request

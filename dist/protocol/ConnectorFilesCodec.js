@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { ExecutionMachineBoundary as Data } from '../execution/ExecutionMachineBoundary.js';
 import { Boundary } from './Boundary.js';
 import { ConnectorDeviceCodec } from './ConnectorDeviceCodec.js';
 import { ConnectorEnrollmentCodec } from './ConnectorEnrollmentCodec.js';
@@ -12,6 +13,7 @@ export class ConnectorFilesCodec {
     /** Mutation requires both the cloud write scope and the explicit local read-write grant. */
     static isMutation(action) {
         return (action === ConnectorFileAction.Write ||
+            action === ConnectorFileAction.Receive ||
             action === ConnectorFileAction.Remove ||
             action === ConnectorFileAction.Mkdir ||
             action === ConnectorFileAction.Chmod ||
@@ -32,9 +34,17 @@ export class ConnectorFilesCodec {
         }
         return raw;
     }
-    /** Additional executable, environment or host fields can never become read authority. */
+    /** Validate and detach a create-only size and digest without accepting an inline payload. */
+    static transferWrite(raw) {
+        const value = Data.record(raw, ['size', 'sha256']);
+        return Object.freeze({
+            size: Boundary.integer(value['size']).toString(),
+            sha256: ConnectorEnrollmentCodec.digest(value['sha256']),
+        });
+    }
+    /** Validate the complete transfer preparation before reading its target or authority. */
     static request(raw) {
-        const value = Boundary.record(raw, [
+        const fields = Boundary.record(raw, [
             'action',
             'requestId',
             'policySha256',
@@ -43,6 +53,7 @@ export class ConnectorFilesCodec {
             'offset',
             'limit',
             'downloadId',
+            'write',
             'cursor',
             'mode',
             'dataBase64',
@@ -52,6 +63,15 @@ export class ConnectorFilesCodec {
             'sizeBytes',
             'sha256',
         ]);
+        const operation = Object.getOwnPropertyDescriptor(fields, 'action')?.value;
+        if (typeof operation !== 'string') {
+            throw new Error('Missing connector file action');
+        }
+        const value = operation === ConnectorFileAction.Receive
+            ? Data.record(raw, [
+                'action', 'requestId', 'rootId', 'policySha256', 'path', 'downloadId', 'write',
+            ])
+            : fields;
         const requestId = Boundary.id(value['requestId']);
         if (value['action'] === ConnectorFileAction.Describe) {
             Boundary.record(raw, ['action', 'requestId']);
@@ -62,6 +82,20 @@ export class ConnectorFilesCodec {
         const path = this.path(value['path']);
         if (ConnectorUploadCodec.isAction(value['action'])) {
             return ConnectorUploadCodec.request(value, { requestId, rootId, policySha256, path });
+        }
+        if (value['action'] === ConnectorFileAction.Receive) {
+            if (path === '.' || !path.isWellFormed()) {
+                throw new Error('Invalid scoped file destination');
+            }
+            return {
+                action: ConnectorFileAction.Receive,
+                requestId,
+                rootId,
+                policySha256,
+                path,
+                downloadId: ConnectorDeviceCodec.nonce(value['downloadId']),
+                write: this.transferWrite(value['write']),
+            };
         }
         if (value['action'] === ConnectorFileAction.Chmod) {
             Boundary.record(raw, ['action', 'requestId', 'policySha256', 'rootId', 'path', 'mode']);
@@ -215,11 +249,14 @@ export class ConnectorFilesCodec {
     }
     /** Native results must correlate to the original operation before being returned. */
     static response(raw, request) {
-        const value = Boundary.record(raw, [
+        const envelope = Boundary.record(raw, [
             'ok',
             'result',
             'error',
         ]);
+        const value = Object.hasOwn(request, 'downloadId')
+            ? Data.record(raw, ['ok', Object.hasOwn(envelope, 'result') ? 'result' : 'error'])
+            : envelope;
         if (value['ok'] === false) {
             Boundary.record(raw, ['ok', 'error']);
             const error = Object.values(ConnectorFileFailure).find((entry) => entry === value['error']);
@@ -238,8 +275,9 @@ export class ConnectorFilesCodec {
                 result: ConnectorUploadCodec.response(value['result'], request, (entry) => this.#metadata(entry)),
             };
         }
-        if (request.action === ConnectorFileAction.Read && request.downloadId !== undefined) {
-            const prepared = Boundary.record(value['result'], [
+        if (request.action === ConnectorFileAction.Receive ||
+            (request.action === ConnectorFileAction.Read && request.downloadId !== undefined)) {
+            const prepared = Data.record(value['result'], [
                 'action',
                 'requestId',
                 'downloadId',
@@ -247,15 +285,15 @@ export class ConnectorFilesCodec {
             if (prepared['action'] !== request.action ||
                 prepared['requestId'] !== request.requestId ||
                 ConnectorDeviceCodec.nonce(prepared['downloadId']) !== request.downloadId) {
-                throw new Error('Download preparation does not match its file request');
+                throw new Error('Transfer preparation does not match its file request');
             }
+            const requestId = request.requestId;
+            const downloadId = request.downloadId;
             return {
                 ok: true,
-                result: {
-                    action: request.action,
-                    requestId: request.requestId,
-                    downloadId: request.downloadId,
-                },
+                result: request.action === ConnectorFileAction.Receive
+                    ? { action: ConnectorFileAction.Receive, requestId, downloadId }
+                    : { action: ConnectorFileAction.Read, requestId, downloadId },
             };
         }
         const result = Boundary.record(value['result'], [

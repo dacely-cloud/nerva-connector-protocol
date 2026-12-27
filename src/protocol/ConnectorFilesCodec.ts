@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
+import { ExecutionMachineBoundary as Data } from '../execution/ExecutionMachineBoundary.js';
+import type { ConnectorFileTransferWrite } from './ConnectorFileDownload.js';
 import { Boundary } from './Boundary.js';
 import { ConnectorDeviceCodec } from './ConnectorDeviceCodec.js';
 import { ConnectorEnrollmentCodec } from './ConnectorEnrollmentCodec.js';
@@ -28,6 +30,7 @@ export class ConnectorFilesCodec {
     public static isMutation(action: ConnectorFileAction): boolean {
         return (
             action === ConnectorFileAction.Write ||
+            action === ConnectorFileAction.Receive ||
             action === ConnectorFileAction.Remove ||
             action === ConnectorFileAction.Mkdir ||
             action === ConnectorFileAction.Chmod ||
@@ -51,9 +54,18 @@ export class ConnectorFilesCodec {
         }
         return raw;
     }
-    /** Additional executable, environment or host fields can never become read authority. */
+    /** Validate and detach a create-only size and digest without accepting an inline payload. */
+    public static transferWrite(raw: unknown): ConnectorFileTransferWrite {
+        const value: Readonly<Record<string, unknown>> = Data.record(raw, ['size', 'sha256']);
+        return Object.freeze({
+            size: Boundary.integer(value['size']).toString(),
+            sha256: ConnectorEnrollmentCodec.digest(value['sha256']),
+        });
+    }
+
+    /** Validate the complete transfer preparation before reading its target or authority. */
     public static request(raw: unknown): ConnectorFileRequest {
-        const value: Readonly<Record<string, unknown>> = Boundary.record(raw, [
+        const fields: Readonly<Record<string, unknown>> = Boundary.record(raw, [
             'action',
             'requestId',
             'policySha256',
@@ -62,6 +74,7 @@ export class ConnectorFilesCodec {
             'offset',
             'limit',
             'downloadId',
+            'write',
             'cursor',
             'mode',
             'dataBase64',
@@ -71,6 +84,16 @@ export class ConnectorFilesCodec {
             'sizeBytes',
             'sha256',
         ]);
+        const operation: unknown = Object.getOwnPropertyDescriptor(fields, 'action')?.value;
+        if (typeof operation !== 'string') {
+            throw new Error('Missing connector file action');
+        }
+        const value: Readonly<Record<string, unknown>> =
+            operation === ConnectorFileAction.Receive
+                ? Data.record(raw, [
+                      'action', 'requestId', 'rootId', 'policySha256', 'path', 'downloadId', 'write',
+                  ])
+                : fields;
         const requestId: string = Boundary.id(value['requestId']);
         if (value['action'] === ConnectorFileAction.Describe) {
             Boundary.record(raw, ['action', 'requestId']);
@@ -81,6 +104,20 @@ export class ConnectorFilesCodec {
         const path: string = this.path(value['path']);
         if (ConnectorUploadCodec.isAction(value['action'])) {
             return ConnectorUploadCodec.request(value, { requestId, rootId, policySha256, path });
+        }
+        if (value['action'] === ConnectorFileAction.Receive) {
+            if (path === '.' || !path.isWellFormed()) {
+                throw new Error('Invalid scoped file destination');
+            }
+            return {
+                action: ConnectorFileAction.Receive,
+                requestId,
+                rootId,
+                policySha256,
+                path,
+                downloadId: ConnectorDeviceCodec.nonce(value['downloadId']),
+                write: this.transferWrite(value['write']),
+            };
         }
         if (value['action'] === ConnectorFileAction.Chmod) {
             Boundary.record(raw, ['action', 'requestId', 'policySha256', 'rootId', 'path', 'mode']);
@@ -247,11 +284,14 @@ export class ConnectorFilesCodec {
         raw: unknown,
         request: Exclude<ConnectorFileRequest, ConnectorFileDescribe>,
     ): ConnectorFileResponse {
-        const value: Readonly<Record<string, unknown>> = Boundary.record(raw, [
+        const envelope: Readonly<Record<string, unknown>> = Boundary.record(raw, [
             'ok',
             'result',
             'error',
         ]);
+        const value: Readonly<Record<string, unknown>> = Object.hasOwn(request, 'downloadId')
+            ? Data.record(raw, ['ok', Object.hasOwn(envelope, 'result') ? 'result' : 'error'])
+            : envelope;
         if (value['ok'] === false) {
             Boundary.record(raw, ['ok', 'error']);
             const error: ConnectorFileFailure | undefined = Object.values(
@@ -276,8 +316,11 @@ export class ConnectorFilesCodec {
                 ),
             };
         }
-        if (request.action === ConnectorFileAction.Read && request.downloadId !== undefined) {
-            const prepared: Readonly<Record<string, unknown>> = Boundary.record(value['result'], [
+        if (
+            request.action === ConnectorFileAction.Receive ||
+            (request.action === ConnectorFileAction.Read && request.downloadId !== undefined)
+        ) {
+            const prepared: Readonly<Record<string, unknown>> = Data.record(value['result'], [
                 'action',
                 'requestId',
                 'downloadId',
@@ -287,15 +330,16 @@ export class ConnectorFilesCodec {
                 prepared['requestId'] !== request.requestId ||
                 ConnectorDeviceCodec.nonce(prepared['downloadId']) !== request.downloadId
             ) {
-                throw new Error('Download preparation does not match its file request');
+                throw new Error('Transfer preparation does not match its file request');
             }
+            const requestId: string = request.requestId;
+            const downloadId: string = request.downloadId;
             return {
                 ok: true,
-                result: {
-                    action: request.action,
-                    requestId: request.requestId,
-                    downloadId: request.downloadId,
-                },
+                result:
+                    request.action === ConnectorFileAction.Receive
+                        ? { action: ConnectorFileAction.Receive, requestId, downloadId }
+                        : { action: ConnectorFileAction.Read, requestId, downloadId },
             };
         }
         const result: Readonly<Record<string, unknown>> = Boundary.record(value['result'], [
