@@ -21,6 +21,14 @@ export enum SignaturePurpose {
     HostStdioPermit = 'authority:host:stdio:permit',
     HostStdioControllerFrame = 'controller:host:stdio:frame',
     HostStdioDeviceFrame = 'device:host:stdio:frame',
+    /** The authority authorizes one prepared file and its current lease. */
+    FileDownloadPermit = 'authority:files:download:permit',
+    /** The device confirms the original descriptor and its exact size. */
+    FileDownloadOpened = 'device:files:download:opened',
+    /** The device confirms a complete unchanged file and its digest. */
+    FileDownloadReceipt = 'device:files:download:receipt',
+    /** The device terminates the transfer without an accepted receipt. */
+    FileDownloadFailed = 'device:files:download:failed',
     DeviceUnpair = 'device:unpair',
     DeviceUnpaired = 'authority:unpaired',
     DeviceLogout = 'device:local:logout',

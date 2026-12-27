@@ -21,6 +21,14 @@ export var SignaturePurpose;
     SignaturePurpose["HostStdioPermit"] = "authority:host:stdio:permit";
     SignaturePurpose["HostStdioControllerFrame"] = "controller:host:stdio:frame";
     SignaturePurpose["HostStdioDeviceFrame"] = "device:host:stdio:frame";
+    /** The authority authorizes one prepared file and its current lease. */
+    SignaturePurpose["FileDownloadPermit"] = "authority:files:download:permit";
+    /** The device confirms the original descriptor and its exact size. */
+    SignaturePurpose["FileDownloadOpened"] = "device:files:download:opened";
+    /** The device confirms a complete unchanged file and its digest. */
+    SignaturePurpose["FileDownloadReceipt"] = "device:files:download:receipt";
+    /** The device terminates the transfer without an accepted receipt. */
+    SignaturePurpose["FileDownloadFailed"] = "device:files:download:failed";
     SignaturePurpose["DeviceUnpair"] = "device:unpair";
     SignaturePurpose["DeviceUnpaired"] = "authority:unpaired";
     SignaturePurpose["DeviceLogout"] = "device:local:logout";

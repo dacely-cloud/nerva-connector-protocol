@@ -11,6 +11,7 @@ import {
     type KeyObject,
 } from 'node:crypto';
 import { test } from 'node:test';
+import { fileDownloadChecks } from './ConnectorFileDownload.ts';
 import { IdentityCodec } from '../dist/identity/IdentityCodec.js';
 import { IdentityLengths, SignaturePurpose } from '../dist/identity/IdentityFormat.js';
 import type { PurposeSigner, PurposeVerifier } from '../dist/identity/PurposeSignature.js';
@@ -134,6 +135,7 @@ const authority: CompositeKey = new CompositeKey();
 const device: CompositeKey = new CompositeKey();
 const controller: CompositeKey = new CompositeKey();
 const verifier: CompositeVerifier = new CompositeVerifier();
+fileDownloadChecks(authority, device, verifier);
 const issuedAtMs: bigint = 1_800_000_000_000n;
 const placeholder: string = 'A'.repeat(3312);
 

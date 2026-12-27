@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Boundary } from './Boundary.js';
+import { ConnectorDeviceCodec } from './ConnectorDeviceCodec.js';
 import { ConnectorEnrollmentCodec } from './ConnectorEnrollmentCodec.js';
 import { ConnectorUploadCodec } from './ConnectorUploadCodec.js';
 import { ConnectorFileFailure, ConnectorFileLimits, ConnectorFilePermissionMode, } from './ConnectorFiles.js';
@@ -41,6 +42,7 @@ export class ConnectorFilesCodec {
             'path',
             'offset',
             'limit',
+            'downloadId',
             'cursor',
             'mode',
             'dataBase64',
@@ -133,10 +135,19 @@ export class ConnectorFilesCodec {
                 'path',
                 'offset',
                 'limit',
+                'downloadId',
             ]);
             const limit = Boundary.count(value['limit'], ConnectorFileLimits.readBytes);
             if (limit === 0) {
                 throw new Error('Empty read bounds');
+            }
+            const offset = Boundary.integer(value['offset']);
+            const downloadId = Object.hasOwn(value, 'downloadId')
+                ? ConnectorDeviceCodec.nonce(value['downloadId'])
+                : undefined;
+            if (downloadId !== undefined &&
+                (offset !== 0n || limit !== ConnectorFileLimits.readBytes)) {
+                throw new Error('A download preparation cannot select a byte range');
             }
             return {
                 action: ConnectorFileAction.Read,
@@ -144,8 +155,9 @@ export class ConnectorFilesCodec {
                 rootId,
                 policySha256,
                 path,
-                offset: Boundary.integer(value['offset']),
+                offset,
                 limit,
+                ...(downloadId === undefined ? {} : { downloadId }),
             };
         }
         if (value['action'] === ConnectorFileAction.Write) {
@@ -224,6 +236,26 @@ export class ConnectorFilesCodec {
             return {
                 ok: true,
                 result: ConnectorUploadCodec.response(value['result'], request, (entry) => this.#metadata(entry)),
+            };
+        }
+        if (request.action === ConnectorFileAction.Read && request.downloadId !== undefined) {
+            const prepared = Boundary.record(value['result'], [
+                'action',
+                'requestId',
+                'downloadId',
+            ]);
+            if (prepared['action'] !== request.action ||
+                prepared['requestId'] !== request.requestId ||
+                ConnectorDeviceCodec.nonce(prepared['downloadId']) !== request.downloadId) {
+                throw new Error('Download preparation does not match its file request');
+            }
+            return {
+                ok: true,
+                result: {
+                    action: request.action,
+                    requestId: request.requestId,
+                    downloadId: request.downloadId,
+                },
             };
         }
         const result = Boundary.record(value['result'], [

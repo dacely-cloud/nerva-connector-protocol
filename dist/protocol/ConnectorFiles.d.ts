@@ -67,6 +67,8 @@ export interface ConnectorFileRead<Integer extends bigint | string = bigint> ext
     readonly action: ConnectorFileAction.Read;
     readonly offset: Integer;
     readonly limit: number;
+    /** A fresh nonce prepares an authorized download instead of returning an inline chunk. */
+    readonly downloadId?: string;
 }
 /** Metadata never follows symlinks or opens devices. */
 export interface ConnectorFileStat extends ConnectorFileTarget {
@@ -117,6 +119,12 @@ export interface ConnectorFileReadResult<Integer extends bigint | string = bigin
     readonly dataBase64: string;
     readonly metadata: ConnectorFileMetadata<Integer>;
 }
+/** A prepared download carries no file bytes or preliminary metadata on the job channel. */
+export interface ConnectorFileDownloadResult {
+    readonly action: ConnectorFileAction.Read;
+    readonly requestId: string;
+    readonly downloadId: string;
+}
 /** Metadata has one current strict contract. */
 export interface ConnectorFileStatResult<Integer extends bigint | string = bigint> {
     readonly action: ConnectorFileAction.Stat;
@@ -162,7 +170,7 @@ export interface ConnectorFileRenameResult<Integer extends bigint | string = big
     readonly metadata: ConnectorFileMetadata<Integer>;
 }
 /** Successful results share the original request identity. */
-export type ConnectorFileOutput<Integer extends bigint | string = bigint> = ConnectorFileDescription<Integer> | ConnectorFileReadResult<Integer> | ConnectorFileStatResult<Integer> | ConnectorFileListResult<Integer> | ConnectorFileWriteResult<Integer> | ConnectorFileRemoveResult<Integer> | ConnectorFileMkdirResult | ConnectorFileChmodResult<Integer> | ConnectorFileRenameResult<Integer> | ConnectorUploadOutput<Integer>;
+export type ConnectorFileOutput<Integer extends bigint | string = bigint> = ConnectorFileDescription<Integer> | ConnectorFileReadResult<Integer> | ConnectorFileDownloadResult | ConnectorFileStatResult<Integer> | ConnectorFileListResult<Integer> | ConnectorFileWriteResult<Integer> | ConnectorFileRemoveResult<Integer> | ConnectorFileMkdirResult | ConnectorFileChmodResult<Integer> | ConnectorFileRenameResult<Integer> | ConnectorUploadOutput<Integer>;
 /** Result envelopes do not serialize raw native errors. */
 export interface ConnectorFileSuccess<Integer extends bigint | string = bigint> {
     readonly ok: true;

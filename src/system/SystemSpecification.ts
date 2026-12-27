@@ -85,10 +85,10 @@ export interface SystemSpecification {
      */
     readonly mcpServers?: readonly McpServerSummary[];
     /**
-     * Optional host-operation behaviour this connector supports.
+     * Optional connector capabilities, including downloads from an independently granted root.
      *
      * @remarks
-     * Absent from older connectors and while full computer access is off; a client then uses only the base contract.
+     * Older connectors may omit this list. A capability describes the protocol, never an access grant.
      */
     readonly hostCapabilities?: readonly ConnectorHostCapability[];
 }
