@@ -17,6 +17,8 @@ import {
     type ConnectorFileDownloadDeviceFrame as DeviceFrame,
     type ConnectorFileDownloadFailed as Failed,
     type ConnectorFileDownloadHostArguments as HostArguments,
+    type ConnectorFileDownloadHostBatch as HostBatch,
+    type ConnectorFileDownloadHostPrepared as HostPrepared,
     type ConnectorFileDownloadOpened as Opened,
     type ConnectorFileDownloadPermit as Permit,
     type ConnectorFileDownloadPermitBody as PermitBody,
@@ -49,6 +51,9 @@ const identityFields: readonly string[] = [
  * File bytes never pass through this codec.
  */
 export class ConnectorFileDownloadCodec {
+    /** Entries read before the byte limit of the arguments applies. */
+    static readonly #batchFiles: number = 4096;
+
     /** A nonce may start with '-' or '_', which cannot begin a file request identifier. */
     public static requestId(transferId: string): string {
         return Boundary.id(`download:${Device.nonce(transferId)}`);
@@ -80,6 +85,48 @@ export class ConnectorFileDownloadCodec {
             downloadId: Device.nonce(value['downloadId']),
             ...(write ? { write: this.write(value['write']) } : {}),
         });
+    }
+
+    /** Distinct transfers in one direction. The argument byte limit of a host operation bounds the list. */
+    public static hostBatch(raw: unknown): HostBatch {
+        const files: readonly HostArguments[] = Boundary.array(
+            Data.record(raw, ['files'])['files'],
+            this.#batchFiles,
+        ).map((entry: unknown): HostArguments => this.hostArguments(entry));
+        const [first]: readonly (HostArguments | undefined)[] = files;
+        if (
+            first === undefined ||
+            files.some(
+                (file: HostArguments): boolean =>
+                    (file.write === undefined) !== (first.write === undefined),
+            )
+        ) {
+            throw new Error('Invalid file transfer batch');
+        }
+        this.#distinct(files.map((file: HostArguments): string => file.downloadId));
+        return Object.freeze({ files: Object.freeze(files) });
+    }
+
+    /** Only IDs of the batch that the device answers. */
+    public static hostPrepared(raw: unknown, batch: HostBatch): HostPrepared {
+        const downloadIds: readonly string[] = Boundary.array(
+            Data.record(raw, ['downloadIds'])['downloadIds'],
+            batch.files.length,
+        ).map((entry: unknown): string => Device.nonce(entry));
+        this.#distinct(downloadIds);
+        const requested: ReadonlySet<string> = new Set(
+            batch.files.map((file: HostArguments): string => file.downloadId),
+        );
+        if (!downloadIds.every((id: string): boolean => requested.has(id))) {
+            throw new Error('Unknown prepared file transfer');
+        }
+        return Object.freeze({ downloadIds: Object.freeze(downloadIds) });
+    }
+
+    static #distinct(ids: readonly string[]): void {
+        if (new Set(ids).size !== ids.length) {
+            throw new Error('Repeated file transfer');
+        }
     }
 
     /** Capture either direction without interpreting absent or malformed write fields as a read. */

@@ -231,6 +231,22 @@ export interface ConnectorFileDownloadHostArguments {
     readonly write?: ConnectorFileTransferWrite;
 }
 
+/**
+ * Many files prepared by one approved operation, all in one direction.
+ *
+ * @remarks
+ * The device checks its local approval for every path and prepares the files that pass. Each
+ * prepared file then needs its own signed permit and moves on its own transfer socket.
+ */
+export interface ConnectorFileDownloadHostBatch {
+    readonly files: readonly ConnectorFileDownloadHostArguments[];
+}
+
+/** The transfer IDs that the device prepared, in request order. A missing one was refused. */
+export interface ConnectorFileDownloadHostPrepared {
+    readonly downloadIds: readonly string[];
+}
+
 /** Keep each frame's own discriminant and fields while signing it. */
 export type ConnectorFileDownloadUnsigned<Frame extends ConnectorFileDownloadDeviceFrame> =
     Frame extends ConnectorFileDownloadDeviceFrame ? Omit<Frame, 'signature'> : never;

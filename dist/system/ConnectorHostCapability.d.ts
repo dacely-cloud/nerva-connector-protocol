@@ -19,6 +19,8 @@ export declare const ConnectorHostCapability: {
     readonly FileDownload: 'file-download';
     /** A host create on the file transfer channel can name the contents of a file it replaces. */
     readonly FileReplace: 'file-replace';
+    /** One host operation can prepare many files for the transfer channel, each checked by itself. */
+    readonly FileBatch: 'file-batch';
     /**
      * The connector's installed updater can be asked over the device connection to look for a release now. The request
      * names no version and no address; the updater looks only where it always does and accepts only what it always does.

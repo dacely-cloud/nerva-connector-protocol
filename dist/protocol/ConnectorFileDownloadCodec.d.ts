@@ -1,4 +1,4 @@
-import { type ConnectorFileDownloadCommit as Commit, type ConnectorFileDownloadControl as Control, type ConnectorFileDownloadCredit as Credit, type ConnectorFileDownloadDeviceFrame as DeviceFrame, type ConnectorFileDownloadFailed as Failed, type ConnectorFileDownloadHostArguments as HostArguments, type ConnectorFileDownloadOpened as Opened, type ConnectorFileDownloadPermit as Permit, type ConnectorFileDownloadPermitBody as PermitBody, type ConnectorFileDownloadRead as Read, type ConnectorFileDownloadReceipt as Receipt, type ConnectorFileDownloadRequest as Request, type ConnectorFileDownloadStart as Start, type ConnectorFileDownloadUnsigned as Unsigned, type ConnectorFileTransferWrite as Write, type ConnectorFileUploadRequest as Upload } from './ConnectorFileDownload.js';
+import { type ConnectorFileDownloadCommit as Commit, type ConnectorFileDownloadControl as Control, type ConnectorFileDownloadCredit as Credit, type ConnectorFileDownloadDeviceFrame as DeviceFrame, type ConnectorFileDownloadFailed as Failed, type ConnectorFileDownloadHostArguments as HostArguments, type ConnectorFileDownloadHostBatch as HostBatch, type ConnectorFileDownloadHostPrepared as HostPrepared, type ConnectorFileDownloadOpened as Opened, type ConnectorFileDownloadPermit as Permit, type ConnectorFileDownloadPermitBody as PermitBody, type ConnectorFileDownloadRead as Read, type ConnectorFileDownloadReceipt as Receipt, type ConnectorFileDownloadRequest as Request, type ConnectorFileDownloadStart as Start, type ConnectorFileDownloadUnsigned as Unsigned, type ConnectorFileTransferWrite as Write, type ConnectorFileUploadRequest as Upload } from './ConnectorFileDownload.js';
 /**
  * Strict JSON boundary for the two authenticated hops and their shared stream.
  * All decoded records are detached. Decimal text is the only wire form of exact quantities.
@@ -12,6 +12,10 @@ export declare class ConnectorFileDownloadCodec {
     static write(raw: unknown): Write;
     /** The caller checks that the original grant names FileWrite exactly when write is present. */
     static hostArguments(raw: unknown): HostArguments;
+    /** Distinct transfers in one direction. The argument byte limit of a host operation bounds the list. */
+    static hostBatch(raw: unknown): HostBatch;
+    /** Only IDs of the batch that the device answers. */
+    static hostPrepared(raw: unknown, batch: HostBatch): HostPrepared;
     /** Capture either direction without interpreting absent or malformed write fields as a read. */
     static request(raw: unknown): Request;
     /** A download-only API accepts no publication fields. */

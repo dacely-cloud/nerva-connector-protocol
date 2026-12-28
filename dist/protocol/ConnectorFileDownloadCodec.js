@@ -25,6 +25,8 @@ const identityFields = [
  * File bytes never pass through this codec.
  */
 export class ConnectorFileDownloadCodec {
+    /** Entries read before the byte limit of the arguments applies. */
+    static #batchFiles = 4096;
     /** A nonce may start with '-' or '_', which cannot begin a file request identifier. */
     static requestId(transferId) {
         return Boundary.id(`download:${Device.nonce(transferId)}`);
@@ -51,6 +53,32 @@ export class ConnectorFileDownloadCodec {
             downloadId: Device.nonce(value['downloadId']),
             ...(write ? { write: this.write(value['write']) } : {}),
         });
+    }
+    /** Distinct transfers in one direction. The argument byte limit of a host operation bounds the list. */
+    static hostBatch(raw) {
+        const files = Boundary.array(Data.record(raw, ['files'])['files'], this.#batchFiles).map((entry) => this.hostArguments(entry));
+        const [first] = files;
+        if (first === undefined ||
+            files.some((file) => (file.write === undefined) !== (first.write === undefined))) {
+            throw new Error('Invalid file transfer batch');
+        }
+        this.#distinct(files.map((file) => file.downloadId));
+        return Object.freeze({ files: Object.freeze(files) });
+    }
+    /** Only IDs of the batch that the device answers. */
+    static hostPrepared(raw, batch) {
+        const downloadIds = Boundary.array(Data.record(raw, ['downloadIds'])['downloadIds'], batch.files.length).map((entry) => Device.nonce(entry));
+        this.#distinct(downloadIds);
+        const requested = new Set(batch.files.map((file) => file.downloadId));
+        if (!downloadIds.every((id) => requested.has(id))) {
+            throw new Error('Unknown prepared file transfer');
+        }
+        return Object.freeze({ downloadIds: Object.freeze(downloadIds) });
+    }
+    static #distinct(ids) {
+        if (new Set(ids).size !== ids.length) {
+            throw new Error('Repeated file transfer');
+        }
     }
     /** Capture either direction without interpreting absent or malformed write fields as a read. */
     static request(raw) {
