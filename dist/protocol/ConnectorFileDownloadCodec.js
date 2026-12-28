@@ -8,7 +8,7 @@ import { ConnectorDeviceCodec as Device } from './ConnectorDeviceCodec.js';
 import { ConnectorEnrollmentCodec as Identity } from './ConnectorEnrollmentCodec.js';
 import { ConnectorFileDownloadFailure as Failure, ConnectorFileDownloadKind as Kind, ConnectorFileDownloadSourceKind as SourceKind, } from './ConnectorFileDownload.js';
 import { ConnectorFilesCodec } from './ConnectorFilesCodec.js';
-import { ConnectorHostTool } from './ConnectorHost.js';
+import { ConnectorHostErrorCode, ConnectorHostTool } from './ConnectorHost.js';
 import { ConnectorHostArgumentContracts } from './ConnectorHostArgumentContract.js';
 import { ConnectorHostArgumentValidation } from './ConnectorHostArgumentValidation.js';
 import { ConnectorHostStdioLimits as Channel } from './ConnectorHostStdio.js';
@@ -65,15 +65,33 @@ export class ConnectorFileDownloadCodec {
         this.#distinct(files.map((file) => file.downloadId));
         return Object.freeze({ files: Object.freeze(files) });
     }
-    /** Only IDs of the batch that the device answers. */
+    /** Exactly one answer for each file of the batch. */
     static hostPrepared(raw, batch) {
-        const downloadIds = Boundary.array(Data.record(raw, ['downloadIds'])['downloadIds'], batch.files.length).map((entry) => Device.nonce(entry));
-        this.#distinct(downloadIds);
+        const value = Data.record(raw, ['downloadIds', 'refused']);
+        const downloadIds = Boundary.array(value['downloadIds'], batch.files.length).map((entry) => Device.nonce(entry));
+        const refused = Boundary.array(value['refused'], batch.files.length).map((entry) => this.#hostRefused(entry));
+        const answered = [
+            ...downloadIds,
+            ...refused.map((entry) => entry.downloadId),
+        ];
+        this.#distinct(answered);
         const requested = new Set(batch.files.map((file) => file.downloadId));
-        if (!downloadIds.every((id) => requested.has(id))) {
-            throw new Error('Unknown prepared file transfer');
+        if (answered.length !== requested.size ||
+            !answered.every((id) => requested.has(id))) {
+            throw new Error('The answer does not cover the requested file transfers');
         }
-        return Object.freeze({ downloadIds: Object.freeze(downloadIds) });
+        return Object.freeze({
+            downloadIds: Object.freeze(downloadIds),
+            refused: Object.freeze(refused),
+        });
+    }
+    static #hostRefused(raw) {
+        const value = Data.record(raw, ['downloadId', 'errorCode']);
+        const errorCode = Object.values(ConnectorHostErrorCode).find((entry) => entry === value['errorCode']);
+        if (errorCode === undefined) {
+            throw new Error('Invalid file transfer refusal');
+        }
+        return Object.freeze({ downloadId: Device.nonce(value['downloadId']), errorCode });
     }
     static #distinct(ids) {
         if (new Set(ids).size !== ids.length) {

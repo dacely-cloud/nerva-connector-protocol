@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Dacely <business@dacely.com>
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
+import type { ConnectorHostErrorCode } from './ConnectorHost.js';
+
 /** Existing host grants and scoped file roots are separate transfer authorities. */
 export const ConnectorFileDownloadSourceKind = {
     Host: 'host',
@@ -242,9 +244,16 @@ export interface ConnectorFileDownloadHostBatch {
     readonly files: readonly ConnectorFileDownloadHostArguments[];
 }
 
-/** The transfer IDs that the device prepared, in request order. A missing one was refused. */
+/** One file of a batch that the device did not prepare, and the reason. */
+export interface ConnectorFileDownloadHostRefused {
+    readonly downloadId: string;
+    readonly errorCode: ConnectorHostErrorCode;
+}
+
+/** The answer for every file of a batch: prepared, or refused by itself. */
 export interface ConnectorFileDownloadHostPrepared {
     readonly downloadIds: readonly string[];
+    readonly refused: readonly ConnectorFileDownloadHostRefused[];
 }
 
 /** Keep each frame's own discriminant and fields while signing it. */

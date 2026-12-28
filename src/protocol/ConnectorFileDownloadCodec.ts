@@ -19,6 +19,7 @@ import {
     type ConnectorFileDownloadHostArguments as HostArguments,
     type ConnectorFileDownloadHostBatch as HostBatch,
     type ConnectorFileDownloadHostPrepared as HostPrepared,
+    type ConnectorFileDownloadHostRefused as HostRefused,
     type ConnectorFileDownloadOpened as Opened,
     type ConnectorFileDownloadPermit as Permit,
     type ConnectorFileDownloadPermitBody as PermitBody,
@@ -32,7 +33,7 @@ import {
     type ConnectorFileUploadRequest as Upload,
 } from './ConnectorFileDownload.js';
 import { ConnectorFilesCodec } from './ConnectorFilesCodec.js';
-import { ConnectorHostTool } from './ConnectorHost.js';
+import { ConnectorHostErrorCode, ConnectorHostTool } from './ConnectorHost.js';
 import { ConnectorHostArgumentContracts } from './ConnectorHostArgumentContract.js';
 import { ConnectorHostArgumentValidation } from './ConnectorHostArgumentValidation.js';
 import { ConnectorHostStdioLimits as Channel } from './ConnectorHostStdio.js';
@@ -107,20 +108,46 @@ export class ConnectorFileDownloadCodec {
         return Object.freeze({ files: Object.freeze(files) });
     }
 
-    /** Only IDs of the batch that the device answers. */
+    /** Exactly one answer for each file of the batch. */
     public static hostPrepared(raw: unknown, batch: HostBatch): HostPrepared {
+        const value: Readonly<Record<string, unknown>> = Data.record(raw, ['downloadIds', 'refused']);
         const downloadIds: readonly string[] = Boundary.array(
-            Data.record(raw, ['downloadIds'])['downloadIds'],
+            value['downloadIds'],
             batch.files.length,
         ).map((entry: unknown): string => Device.nonce(entry));
-        this.#distinct(downloadIds);
+        const refused: readonly HostRefused[] = Boundary.array(
+            value['refused'],
+            batch.files.length,
+        ).map((entry: unknown): HostRefused => this.#hostRefused(entry));
+        const answered: readonly string[] = [
+            ...downloadIds,
+            ...refused.map((entry: HostRefused): string => entry.downloadId),
+        ];
+        this.#distinct(answered);
         const requested: ReadonlySet<string> = new Set(
             batch.files.map((file: HostArguments): string => file.downloadId),
         );
-        if (!downloadIds.every((id: string): boolean => requested.has(id))) {
-            throw new Error('Unknown prepared file transfer');
+        if (
+            answered.length !== requested.size ||
+            !answered.every((id: string): boolean => requested.has(id))
+        ) {
+            throw new Error('The answer does not cover the requested file transfers');
         }
-        return Object.freeze({ downloadIds: Object.freeze(downloadIds) });
+        return Object.freeze({
+            downloadIds: Object.freeze(downloadIds),
+            refused: Object.freeze(refused),
+        });
+    }
+
+    static #hostRefused(raw: unknown): HostRefused {
+        const value: Readonly<Record<string, unknown>> = Data.record(raw, ['downloadId', 'errorCode']);
+        const errorCode: ConnectorHostErrorCode | undefined = Object.values(
+            ConnectorHostErrorCode,
+        ).find((entry: ConnectorHostErrorCode): boolean => entry === value['errorCode']);
+        if (errorCode === undefined) {
+            throw new Error('Invalid file transfer refusal');
+        }
+        return Object.freeze({ downloadId: Device.nonce(value['downloadId']), errorCode });
     }
 
     static #distinct(ids: readonly string[]): void {

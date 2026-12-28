@@ -14,7 +14,7 @@ export declare class ConnectorFileDownloadCodec {
     static hostArguments(raw: unknown): HostArguments;
     /** Distinct transfers in one direction. The argument byte limit of a host operation bounds the list. */
     static hostBatch(raw: unknown): HostBatch;
-    /** Only IDs of the batch that the device answers. */
+    /** Exactly one answer for each file of the batch. */
     static hostPrepared(raw: unknown, batch: HostBatch): HostPrepared;
     /** Capture either direction without interpreting absent or malformed write fields as a read. */
     static request(raw: unknown): Request;
