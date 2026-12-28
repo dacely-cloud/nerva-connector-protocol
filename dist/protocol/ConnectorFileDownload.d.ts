@@ -22,12 +22,22 @@ export interface ConnectorFileDownloadRoot {
 }
 /** Only the selected authority and its corresponding path can be requested. */
 export type ConnectorFileDownloadSource = ConnectorFileDownloadHost | ConnectorFileDownloadRoot;
-/** Signed create-only intent. The exact byte count remains decimal text in jobs and permits. */
+/** Signed write intent. The exact byte count remains decimal text in jobs and permits. */
 export interface ConnectorFileTransferWrite {
     /** Canonical nonnegative decimal byte count, including zero for an empty file. */
     readonly size: string;
     /** Lowercase SHA-256 of the complete staged contents. */
     readonly sha256: string;
+    /**
+     * Lowercase SHA-256 of the present contents this write replaces. Absent for a new file.
+     *
+     * @remarks
+     * Only a host path accepts it, and only while the grant also allows renaming. The device
+     * compares the named file before the first byte and its generation again before an atomic
+     * rename, and keeps its permissions. Another program that writes between that last look and
+     * the rename is replaced unseen.
+     */
+    readonly replaces?: string;
 }
 /** The connector path is the source on reads and the destination on writes. */
 interface ConnectorFileTransferTarget {
@@ -39,7 +49,7 @@ interface ConnectorFileTransferTarget {
 export interface ConnectorFileDownloadRead extends ConnectorFileTransferTarget {
     readonly write?: never;
 }
-/** Create one new regular file at the authorized connector path. Replacement is never implied. */
+/** Write one regular file at the authorized connector path. It replaces a file only when it names its contents. */
 export interface ConnectorFileUploadRequest extends ConnectorFileTransferTarget {
     readonly write: ConnectorFileTransferWrite;
 }
@@ -130,16 +140,19 @@ export interface ConnectorFileDownloadReceipt extends ConnectorFileDownloadIdent
     readonly sha256: string;
     readonly signature: string;
 }
-/** Public failure information is limited to a confirmed create conflict. */
+/** Public failure information is limited to a destination that is not in the expected state. */
 export declare const ConnectorFileDownloadFailure: {
+    /** A new file's name is taken. */
     readonly Exists: 'exists';
+    /** The file to replace is missing or holds other contents. */
+    readonly Changed: 'changed';
 };
 /** The signed reason discriminants supported by this protocol. */
 export type ConnectorFileDownloadFailure = (typeof ConnectorFileDownloadFailure)[keyof typeof ConnectorFileDownloadFailure];
 /** Terminal refusal, including failure before an open. No host or path diagnostics cross the link. */
 export interface ConnectorFileDownloadFailed extends ConnectorFileDownloadIdentity {
     readonly kind: typeof ConnectorFileDownloadKind.Failed;
-    /** Only a failed create may report an existing destination. */
+    /** A new file can only report `exists`, a replacement only `changed`. Nothing was published. */
     readonly reason?: ConnectorFileDownloadFailure;
     readonly signature: string;
 }

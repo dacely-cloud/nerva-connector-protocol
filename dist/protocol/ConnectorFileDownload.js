@@ -14,9 +14,12 @@ export const ConnectorFileDownloadKind = {
     Receipt: 'receipt',
     Failed: 'failed',
 };
-/** Public failure information is limited to a confirmed create conflict. */
+/** Public failure information is limited to a destination that is not in the expected state. */
 export const ConnectorFileDownloadFailure = {
+    /** A new file's name is taken. */
     Exists: 'exists',
+    /** The file to replace is missing or holds other contents. */
+    Changed: 'changed',
 };
 /** All routes are relative to an existing authenticated origin. Device uses the existing tunnel. */
 export const ConnectorFileDownloadRoute = {

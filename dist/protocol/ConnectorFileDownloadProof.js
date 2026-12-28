@@ -4,7 +4,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { IdentityLengths, SignaturePurpose } from '../identity/IdentityFormat.js';
 import { ConnectorDeviceCodec as Device } from './ConnectorDeviceCodec.js';
 import { ConnectorEnrollmentCodec as Identity } from './ConnectorEnrollmentCodec.js';
-import { ConnectorFileDownloadKind as Kind, } from './ConnectorFileDownload.js';
+import { ConnectorFileDownloadFailure as Failure, ConnectorFileDownloadKind as Kind, } from './ConnectorFileDownload.js';
 import { ConnectorFileDownloadCodec as Codec } from './ConnectorFileDownloadCodec.js';
 import { ConnectorFileProof } from './ConnectorFileProof.js';
 import { ConnectorHostStdioLimits as Channel } from './ConnectorHostStdio.js';
@@ -127,7 +127,10 @@ export class ConnectorFileDownloadProof {
             frame.enrollmentId !== original.enrollmentId ||
             frame.leaseId !== original.leaseId ||
             frame.requestHash !== this.requestHash(original.request) ||
-            (frame.kind === Kind.Failed && frame.reason !== undefined && !write) ||
+            (frame.kind === Kind.Failed &&
+                frame.reason !== undefined &&
+                (!write ||
+                    (frame.reason === Failure.Changed) !== (write.replaces !== undefined))) ||
             (write !== undefined && frame.kind !== Kind.Failed && frame.size.toString() !== write.size) ||
             (write !== undefined && frame.kind === Kind.Receipt && frame.sha256 !== write.sha256) ||
             !verifier.verify(purpose, original.devicePublicKey, this.#device(frame), frame.signature)) {

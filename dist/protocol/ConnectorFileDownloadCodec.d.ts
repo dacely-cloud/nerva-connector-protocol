@@ -8,7 +8,7 @@ export declare class ConnectorFileDownloadCodec {
     #private;
     /** A nonce may start with '-' or '_', which cannot begin a file request identifier. */
     static requestId(transferId: string): string;
-    /** Canonical decimal bytes and SHA-256, shared by the host and scoped write lanes. */
+    /** Canonical decimal bytes and SHA-256 of a host write, with the contents it replaces if any. */
     static write(raw: unknown): Write;
     /** The caller checks that the original grant names FileWrite exactly when write is present. */
     static hostArguments(raw: unknown): HostArguments;
@@ -16,7 +16,7 @@ export declare class ConnectorFileDownloadCodec {
     static request(raw: unknown): Request;
     /** A download-only API accepts no publication fields. */
     static readRequest(raw: unknown): Read;
-    /** An upload always names one new file, its exact size and the expected source digest. */
+    /** An upload names one file, its exact size and source digest. A scoped root only creates new files. */
     static uploadRequest(raw: unknown): Upload;
     /** Read one fresh account request. The authenticated caller supplies the account identity. */
     static start(raw: unknown): Start;

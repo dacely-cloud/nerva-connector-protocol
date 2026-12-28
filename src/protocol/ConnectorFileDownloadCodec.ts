@@ -54,9 +54,18 @@ export class ConnectorFileDownloadCodec {
         return Boundary.id(`download:${Device.nonce(transferId)}`);
     }
 
-    /** Canonical decimal bytes and SHA-256, shared by the host and scoped write lanes. */
+    /** Canonical decimal bytes and SHA-256 of a host write, with the contents it replaces if any. */
     public static write(raw: unknown): Write {
-        return ConnectorFilesCodec.transferWrite(raw);
+        if (!this.#has(raw, 'replaces')) {
+            return ConnectorFilesCodec.transferWrite(raw);
+        }
+        const { replaces, ...write }: Readonly<Record<string, unknown>> = Data.record(raw, [
+            'size', 'sha256', 'replaces',
+        ]);
+        return Object.freeze({
+            ...ConnectorFilesCodec.transferWrite(write),
+            replaces: Identity.digest(replaces),
+        });
     }
 
     /** The caller checks that the original grant names FileWrite exactly when write is present. */
@@ -90,7 +99,7 @@ export class ConnectorFileDownloadCodec {
         });
     }
 
-    /** An upload always names one new file, its exact size and the expected source digest. */
+    /** An upload names one file, its exact size and source digest. A scoped root only creates new files. */
     public static uploadRequest(raw: unknown): Upload {
         const value: Readonly<Record<string, unknown>> = Data.record(raw, [
             'environmentId', 'bindingSha256', 'source', 'write',
@@ -100,7 +109,13 @@ export class ConnectorFileDownloadCodec {
         if (captured.source.kind === SourceKind.Root && captured.source.path === '.') {
             throw new Error('Invalid scoped file destination');
         }
-        return Object.freeze({ ...captured, write: this.write(write) });
+        return Object.freeze({
+            ...captured,
+            write:
+                captured.source.kind === SourceKind.Root
+                    ? ConnectorFilesCodec.transferWrite(write)
+                    : this.write(write),
+        });
     }
 
     /** Read one fresh account request. The authenticated caller supplies the account identity. */
@@ -337,10 +352,13 @@ export class ConnectorFileDownloadCodec {
             if (!Object.hasOwn(value, 'reason')) {
                 return Object.freeze({ kind, ...identity });
             }
-            if (value['reason'] !== Failure.Exists) {
+            const reason: Failure | undefined = Object.values(Failure).find(
+                (known: Failure): boolean => known === value['reason'],
+            );
+            if (reason === undefined) {
                 throw new Error('Unknown file transfer failure');
             }
-            return Object.freeze({ kind, ...identity, reason: Failure.Exists });
+            return Object.freeze({ kind, ...identity, reason });
         }
         const size: bigint = this.#integer(value['size'], typed);
         return kind === Kind.Opened
