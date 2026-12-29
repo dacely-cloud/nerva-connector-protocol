@@ -147,13 +147,18 @@ export declare const ConnectorFileDownloadFailure: {
     readonly Exists: 'exists';
     /** The file to replace is missing or holds other contents. */
     readonly Changed: 'changed';
+    /** The destination already holds exactly the approved size and contents. Nothing was written. */
+    readonly Present: 'present';
 };
 /** The signed reason discriminants supported by this protocol. */
 export type ConnectorFileDownloadFailure = (typeof ConnectorFileDownloadFailure)[keyof typeof ConnectorFileDownloadFailure];
 /** Terminal refusal, including failure before an open. No host or path diagnostics cross the link. */
 export interface ConnectorFileDownloadFailed extends ConnectorFileDownloadIdentity {
     readonly kind: typeof ConnectorFileDownloadKind.Failed;
-    /** A new file can only report `exists`, a replacement only `changed`. Nothing was published. */
+    /**
+     * A new file can report `exists`, a replacement `changed`, and either can report `present`. This transfer
+     * published nothing. A sender that lost the receipt of an earlier transfer learns from `present` that it arrived.
+     */
     readonly reason?: ConnectorFileDownloadFailure;
     readonly signature: string;
 }

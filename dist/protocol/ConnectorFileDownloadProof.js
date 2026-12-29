@@ -130,7 +130,8 @@ export class ConnectorFileDownloadProof {
             (frame.kind === Kind.Failed &&
                 frame.reason !== undefined &&
                 (!write ||
-                    (frame.reason === Failure.Changed) !== (write.replaces !== undefined))) ||
+                    (frame.reason !== Failure.Present &&
+                        (frame.reason === Failure.Changed) !== (write.replaces !== undefined)))) ||
             (write !== undefined && frame.kind !== Kind.Failed && frame.size.toString() !== write.size) ||
             (write !== undefined && frame.kind === Kind.Receipt && frame.sha256 !== write.sha256) ||
             !verifier.verify(purpose, original.devicePublicKey, this.#device(frame), frame.signature)) {

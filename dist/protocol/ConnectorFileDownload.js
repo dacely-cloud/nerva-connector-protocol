@@ -20,6 +20,8 @@ export const ConnectorFileDownloadFailure = {
     Exists: 'exists',
     /** The file to replace is missing or holds other contents. */
     Changed: 'changed',
+    /** The destination already holds exactly the approved size and contents. Nothing was written. */
+    Present: 'present',
 };
 /** All routes are relative to an existing authenticated origin. Device uses the existing tunnel. */
 export const ConnectorFileDownloadRoute = {

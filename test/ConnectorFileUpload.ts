@@ -123,6 +123,12 @@ export function fileUploadChecks(
     assert.throws(() => Proof.verifyFailed(verifier, download, Proof.signFailed(device, {
         ...identity, kind: Kind.Failed, requestHash: Proof.requestHash(download.request), reason: Failure.Exists,
     })));
+    Proof.verifyFailed(verifier, permit, Codec.failed(JSON.parse(Codec.encode(Proof.signFailed(device, {
+        ...identity, kind: Kind.Failed, reason: Failure.Present,
+    })))));
+    assert.throws(() => Proof.verifyFailed(verifier, download, Proof.signFailed(device, {
+        ...identity, kind: Kind.Failed, requestHash: Proof.requestHash(download.request), reason: Failure.Present,
+    })));
     let now: bigint = 0n;
     const window: Window = new Window((): bigint => now);
     assert.equal(window.demand(0n, 0n), undefined);
