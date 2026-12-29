@@ -25,6 +25,12 @@ export const ConnectorHostCapability = {
     /** One host operation can prepare many files for the transfer channel, each checked by itself. */
     FileBatch: 'file-batch',
     /**
+     * A prepared file waits for its offer for as long as the connection lives, and every offer read before its expiry
+     * is answered: with the opening, or with a signed refusal if this connector holds no preparation for it. Without
+     * this entry a preparation ends after `ConnectorHostStdioLimits.permitMs`, and a later offer stays unanswered.
+     */
+    FileOfferAnswer: 'file-offer-answer',
+    /**
      * The connector's installed updater can be asked over the device connection to look for a release now. The request
      * names no version and no address; the updater looks only where it always does and accepts only what it always does.
      */
