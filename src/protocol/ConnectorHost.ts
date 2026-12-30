@@ -116,6 +116,15 @@ export interface ConnectorHostPathBatch<Value> {
     readonly results: readonly ConnectorHostPathResult<Value>[];
 }
 
+/** A followed stat and, for a regular file that fits the window, a read pinned to that stat. */
+export interface ConnectorHostInspectedFile<Metadata, Read> {
+    readonly metadata: Metadata;
+    /** Present exactly when the whole file fit and its generation was checked. */
+    readonly read?: Read;
+    /** A path-specific failure after inspection. Mutually exclusive with read. */
+    readonly readError?: ConnectorHostErrorCode;
+}
+
 /** A queued original retains its identity across reconnects and account replicas. */
 export const ConnectorHostJobPhase = {
     Queued: 'queued',

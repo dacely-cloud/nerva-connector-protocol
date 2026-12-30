@@ -639,8 +639,39 @@ test('a pinned read still accepts one path and refuses to reuse its snapshot acr
     );
     assert.equal(
         ConnectorHostArgumentShape.of(tool, bounds),
-        '{path,additionalPaths?:[text],offset?:"n",maximumBytes?:n,snapshot?:{identity,size:"n",modifiedAtNs:"n"}}',
+        '{path,additionalPaths?:[text],offset?:"n",maximumBytes?:n,snapshot?:{identity,size:"n",modifiedAtNs:"n"},inspectAndRead?:bool}',
     );
+});
+
+test('an inspected read captures its own generation from byte zero within the usual window', (): void => {
+    const bounds: ConnectorHostArgumentBounds = ConnectorHostArgumentContracts.paired;
+    const check = (args: Readonly<Record<string, unknown>>): ConnectorHostArgumentCheck =>
+        ConnectorHostArgumentValidation.check(
+            ConnectorHostTool.FileRead,
+            {
+                path: 'a',
+                inspectAndRead: true,
+                ...args,
+            },
+            bounds,
+        );
+    for (const additionalPaths of [[], ['b']]) {
+        const result: ConnectorHostArgumentCheck = check({ offset: '0', additionalPaths });
+        assert.ok(result.valid);
+        assert.ok(result.arguments.optionalBoolean('inspectAndRead', false));
+        assert.equal(check({ additionalPaths, offset: '1' }).valid, false);
+        assert.equal(check({ additionalPaths, inspectAndRead: 'true' }).valid, false);
+        assert.equal(
+            check({ additionalPaths, snapshot: { identity: 'file', size: '1', modifiedAtNs: '2' } })
+                .valid,
+            false,
+        );
+        assert.equal(check({ additionalPaths, maximumBytes: bounds.chunkBytes + 1 }).valid, false);
+    }
+    assert.ok(check({}).valid);
+    assert.ok(check({ inspectAndRead: false, offset: '18' }).valid);
+    const additionalPaths: readonly string[] = Array.from({ length: 8 }, (): string => 'file');
+    assert.equal(check({ additionalPaths, maximumBytes: bounds.chunkBytes }).valid, false);
 });
 
 test('file reads share an output window and retain the scalar byte limit and exact offset', (): void => {

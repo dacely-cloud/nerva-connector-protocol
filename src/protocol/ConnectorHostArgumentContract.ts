@@ -332,8 +332,9 @@ export class ConnectorHostArgumentContracts {
                         offset: this.#decimal,
                         maximumBytes: chunk,
                         snapshot: this.#snapshot(),
+                        inspectAndRead: this.#boolean,
                     },
-                    ['additionalPaths', 'offset', 'maximumBytes', 'snapshot'],
+                    ['additionalPaths', 'offset', 'maximumBytes', 'snapshot', 'inspectAndRead'],
                     null,
                     [ConnectorHostArgumentRule.FileReadWindow],
                 );

@@ -56,6 +56,13 @@ Each file can read at most `min(chunkBytes, floor(window / pathCount))` bytes. O
 uses the smaller of this share and the ordinary read default. A `snapshot` pins a single file, so a
 request with a snapshot must omit `additionalPaths` or send an empty array.
 
+With `inspectAndRead: true`, omit `snapshot` and start at offset zero. Each value contains
+`metadata` from a followed stat. For a regular file that fits entirely within its byte window,
+the desktop checks that generation on the opened descriptor before and after reading and includes
+the ordinary result under `read`. A path-specific content failure returns `readError` instead.
+Larger files and non-files return only metadata. A caller can continue with a separate pinned
+request using that metadata. Loss of authority or cancellation stops the whole request.
+
 Omitting `additionalPaths` or sending `[]` keeps the single-path response. A nonempty array requests
 a `ConnectorHostPathBatch<Value>` in the existing signed response. The `results` array has one entry
 per input, in order. Index zero refers to `path`. Each entry carries either the usual single-path

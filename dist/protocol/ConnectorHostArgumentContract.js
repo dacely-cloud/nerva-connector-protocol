@@ -196,7 +196,8 @@ export class ConnectorHostArgumentContracts {
                     offset: this.#decimal,
                     maximumBytes: chunk,
                     snapshot: this.#snapshot(),
-                }, ['additionalPaths', 'offset', 'maximumBytes', 'snapshot'], null, [ConnectorHostArgumentRule.FileReadWindow]);
+                    inspectAndRead: this.#boolean,
+                }, ['additionalPaths', 'offset', 'maximumBytes', 'snapshot', 'inspectAndRead'], null, [ConnectorHostArgumentRule.FileReadWindow]);
             case ConnectorHostTool.FileDigest:
                 return this.#contract(tool, { path: this.#nonEmpty, snapshot: this.#snapshot() });
             case ConnectorHostTool.FileWrite:

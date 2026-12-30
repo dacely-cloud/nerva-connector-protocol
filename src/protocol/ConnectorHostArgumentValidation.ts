@@ -405,11 +405,19 @@ export class ConnectorHostArgumentValidation {
               );
     }
 
-    /** Snapshot identity and size describe one file. A group can only use unpinned reads. */
+    /** An explicit generation describes one file. An inspected read obtains one per path. */
     static #fileReadWindow(
         values: Readonly<Record<string, unknown>>,
         bounds: ConnectorHostArgumentBounds,
     ): ConnectorHostArgumentRejected | null {
+        if (values['inspectAndRead'] === true) {
+            if (values['snapshot'] !== undefined) {
+                return this.#reject('inspectAndRead captures its own snapshot for each path');
+            }
+            if (values['offset'] !== undefined && values['offset'] !== '0') {
+                return this.#reject('inspectAndRead requires an offset of zero');
+            }
+        }
         const additional: unknown = values['additionalPaths'];
         if (!Array.isArray(additional) || additional.length === 0) {
             return null;
