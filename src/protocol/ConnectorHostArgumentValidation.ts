@@ -270,17 +270,19 @@ export class ConnectorHostArgumentValidation {
         if (value.length > maxItems) {
             return `${path} must hold at most ${maxItems} items`;
         }
-        const seen: Set<string> = new Set();
+        const seen: Set<string> | undefined = unique ? new Set<string>() : undefined;
         for (const [index, entry] of value.entries()) {
             const message: string | null = this.#text(`${path}[${index}]`, item, entry);
             if (message !== null) {
                 return message;
             }
-            const text: string = String(entry);
-            if (unique && seen.has(text)) {
-                return `${path}[${index}] repeats an earlier item`;
+            if (seen !== undefined) {
+                const text: string = String(entry);
+                if (seen.has(text)) {
+                    return `${path}[${index}] repeats an earlier item`;
+                }
+                seen.add(text);
             }
-            seen.add(text);
         }
         return null;
     }
@@ -356,17 +358,47 @@ export class ConnectorHostArgumentValidation {
         bounds: ConnectorHostArgumentBounds,
     ): ConnectorHostArgumentRejected | null {
         for (const rule of rules) {
-            const rejection: ConnectorHostArgumentRejected | null =
-                rule === ConnectorHostArgumentRule.Bytes
-                    ? this.#bytes(values, bounds)
-                    : rule === ConnectorHostArgumentRule.KeyChord
-                      ? this.#key(values)
-                      : this.#writeOffset(values);
+            let rejection: ConnectorHostArgumentRejected | null;
+            switch (rule) {
+                case ConnectorHostArgumentRule.Bytes:
+                    rejection = this.#bytes(values, bounds);
+                    break;
+                case ConnectorHostArgumentRule.DirectoryPage:
+                    rejection = this.#directoryPage(values, bounds);
+                    break;
+                case ConnectorHostArgumentRule.KeyChord:
+                    rejection = this.#key(values);
+                    break;
+                case ConnectorHostArgumentRule.WriteOffset:
+                    rejection = this.#writeOffset(values);
+                    break;
+            }
             if (rejection !== null) {
                 return rejection;
             }
         }
         return null;
+    }
+
+    /** Scalar requests already passed the full single-page bound on `maximumEntries`. */
+    static #directoryPage(
+        values: Readonly<Record<string, unknown>>,
+        bounds: ConnectorHostArgumentBounds,
+    ): ConnectorHostArgumentRejected | null {
+        const additional: unknown = values['additionalPaths'];
+        const entries: unknown = values['maximumEntries'];
+        if (!Array.isArray(additional) || additional.length === 0 || typeof entries !== 'number') {
+            return null;
+        }
+        const maximum: number = ConnectorHostArgumentContracts.directoryPageSize(
+            bounds,
+            additional.length + 1,
+        );
+        return entries <= maximum
+            ? null
+            : this.#reject(
+                  `maximumEntries must be at most ${maximum} per directory for this batch`,
+              );
     }
 
     static #bytes(

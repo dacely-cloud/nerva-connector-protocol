@@ -22,6 +22,7 @@ import {
     type ConnectorHostIntegerArgument,
     type ConnectorHostRecordArgument,
     type ConnectorHostTextArgument,
+    type ConnectorHostTextListArgument,
 } from './ConnectorHostArgumentField.js';
 
 /** One way of satisfying a mode group: the fields that select it and those it then requires. */
@@ -48,6 +49,8 @@ export interface ConnectorHostArgumentModes {
 export const ConnectorHostArgumentRule = {
     /** `data` holds UTF-8 text or canonical base64 per `encoding`, and fits one transport chunk. */
     Bytes: 'bytes',
+    /** The pages of all requested directories together fit one transport page. */
+    DirectoryPage: 'directory-page',
     /** `key` is one key, or a modifier chord when `action` is press. */
     KeyChord: 'key-chord',
     /** An `offset` other than `"0"` is accepted only with mode `update`. */
@@ -71,7 +74,7 @@ export interface ConnectorHostArgumentContract {
 export interface ConnectorHostArgumentBounds {
     /** Largest `maximumBytes` and largest decoded `data` payload. */
     readonly chunkBytes: number;
-    /** Largest `maximumEntries` of one directory page. */
+    /** Largest directory page and largest number of paths in one listing or stat request. */
     readonly directoryEntries: number;
     /** Largest output window of a process read or waited write; {@link chunkBytes} when absent. */
     readonly outputBytes?: number;
@@ -102,6 +105,7 @@ export class ConnectorHostArgumentContracts {
     public static readonly textLength: number = 196608;
     /** Longest program, argument, environment value or working directory a launch accepts. */
     public static readonly nativeTextLength: number = 32767;
+
     /** Paths, identifiers and other required text; one shared declaration keeps the table small in every bundle. */
     static readonly #nonEmpty: ConnectorHostTextArgument = this.#text(1, this.textLength);
     static readonly #anyText: ConnectorHostTextArgument = this.#text(0, this.textLength);
@@ -139,6 +143,19 @@ export class ConnectorHostArgumentContracts {
             { fields: ['active'], required: ['active'] },
         ],
     };
+
+    /**
+     * Default entries per directory for a validated request, counting the first path.
+     * Multiple paths share one transport page equally. A single directory keeps its original default.
+     */
+    public static directoryPageSize(
+        bounds: ConnectorHostArgumentBounds,
+        pathCount: number,
+    ): number {
+        return pathCount === 1
+            ? Math.min(100, bounds.directoryEntries)
+            : Math.floor(bounds.directoryEntries / pathCount);
+    }
 
     /** The contract of one tool under the given transport bounds. */
     public static of(
@@ -324,19 +341,23 @@ export class ConnectorHostArgumentContracts {
                     tool,
                     {
                         path: this.#nonEmpty,
+                        additionalPaths: this.#additionalPaths(bounds),
                         follow: this.#boolean,
                     },
-                    ['follow'],
+                    ['additionalPaths', 'follow'],
                 );
             case ConnectorHostTool.DirectoryList:
                 return this.#contract(
                     tool,
                     {
                         path: this.#nonEmpty,
+                        additionalPaths: this.#additionalPaths(bounds),
                         offset: this.#integer(0, 1000000),
                         maximumEntries: this.#integer(1, bounds.directoryEntries),
                     },
-                    ['offset', 'maximumEntries'],
+                    ['additionalPaths', 'offset', 'maximumEntries'],
+                    null,
+                    [ConnectorHostArgumentRule.DirectoryPage],
                 );
             case ConnectorHostTool.DirectoryCreate:
             case ConnectorHostTool.FileRemove:
@@ -479,6 +500,17 @@ export class ConnectorHostArgumentContracts {
                 ],
             },
         );
+    }
+
+    /** The required first path already uses one place in the transport's directory budget. */
+    static #additionalPaths(bounds: ConnectorHostArgumentBounds): ConnectorHostTextListArgument {
+        return {
+            kind: Kind.TextList,
+            nullable: false,
+            item: this.#nonEmpty,
+            maxItems: bounds.directoryEntries - 1,
+            unique: false,
+        };
     }
 
     /** Snapshot preconditions name an opened file's identity, exact size and modification time. */

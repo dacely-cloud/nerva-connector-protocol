@@ -22,6 +22,8 @@ export interface ConnectorHostArgumentModes {
 export declare const ConnectorHostArgumentRule: {
     /** `data` holds UTF-8 text or canonical base64 per `encoding`, and fits one transport chunk. */
     readonly Bytes: 'bytes';
+    /** The pages of all requested directories together fit one transport page. */
+    readonly DirectoryPage: 'directory-page';
     /** `key` is one key, or a modifier chord when `action` is press. */
     readonly KeyChord: 'key-chord';
     /** An `offset` other than `"0"` is accepted only with mode `update`. */
@@ -41,7 +43,7 @@ export interface ConnectorHostArgumentContract {
 export interface ConnectorHostArgumentBounds {
     /** Largest `maximumBytes` and largest decoded `data` payload. */
     readonly chunkBytes: number;
-    /** Largest `maximumEntries` of one directory page. */
+    /** Largest directory page and largest number of paths in one listing or stat request. */
     readonly directoryEntries: number;
     /** Largest output window of a process read or waited write; {@link chunkBytes} when absent. */
     readonly outputBytes?: number;
@@ -65,6 +67,11 @@ export declare class ConnectorHostArgumentContracts {
     static readonly textLength: number;
     /** Longest program, argument, environment value or working directory a launch accepts. */
     static readonly nativeTextLength: number;
+    /**
+     * Default entries per directory for a validated request, counting the first path.
+     * Multiple paths share one transport page equally. A single directory keeps its original default.
+     */
+    static directoryPageSize(bounds: ConnectorHostArgumentBounds, pathCount: number): number;
     /** The contract of one tool under the given transport bounds. */
     static of(tool: ConnectorHostTool, bounds: ConnectorHostArgumentBounds): ConnectorHostArgumentContract;
 }

@@ -89,6 +89,33 @@ export const ConnectorHostErrorCode = {
 export type ConnectorHostErrorCode =
     (typeof ConnectorHostErrorCode)[keyof typeof ConnectorHostErrorCode];
 
+/** The ordinary result of one successful directory listing or file stat, at its input position. */
+export interface ConnectorHostPathSuccess<Value> {
+    readonly index: number;
+    readonly value: Value;
+    readonly errorCode?: never;
+}
+
+/** A failure for one path leaves the other results available. */
+export interface ConnectorHostPathFailure {
+    readonly index: number;
+    readonly errorCode: ConnectorHostErrorCode;
+    readonly value?: never;
+}
+
+/** One result for each occurrence of a path, including duplicates. */
+export type ConnectorHostPathResult<Value> =
+    ConnectorHostPathSuccess<Value> | ConnectorHostPathFailure;
+
+/**
+ * A directory listing or file stat with nonempty `additionalPaths` returns this object in `resultJson`.
+ * Index zero is `path`, followed by each additional path in request order. An absent or empty list
+ * keeps the ordinary single-path result.
+ */
+export interface ConnectorHostPathBatch<Value> {
+    readonly results: readonly ConnectorHostPathResult<Value>[];
+}
+
 /** A queued original retains its identity across reconnects and account replicas. */
 export const ConnectorHostJobPhase = {
     Queued: 'queued',

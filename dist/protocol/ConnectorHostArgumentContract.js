@@ -7,6 +7,8 @@ import { ConnectorHostArgumentKind as Kind, } from './ConnectorHostArgumentField
 export const ConnectorHostArgumentRule = {
     /** `data` holds UTF-8 text or canonical base64 per `encoding`, and fits one transport chunk. */
     Bytes: 'bytes',
+    /** The pages of all requested directories together fit one transport page. */
+    DirectoryPage: 'directory-page',
     /** `key` is one key, or a modifier chord when `action` is press. */
     KeyChord: 'key-chord',
     /** An `offset` other than `"0"` is accepted only with mode `update`. */
@@ -68,6 +70,15 @@ export class ConnectorHostArgumentContracts {
             { fields: ['active'], required: ['active'] },
         ],
     };
+    /**
+     * Default entries per directory for a validated request, counting the first path.
+     * Multiple paths share one transport page equally. A single directory keeps its original default.
+     */
+    static directoryPageSize(bounds, pathCount) {
+        return pathCount === 1
+            ? Math.min(100, bounds.directoryEntries)
+            : Math.floor(bounds.directoryEntries / pathCount);
+    }
     /** The contract of one tool under the given transport bounds. */
     static of(tool, bounds) {
         const chunk = this.#integer(1, bounds.chunkBytes);
@@ -185,14 +196,16 @@ export class ConnectorHostArgumentContracts {
             case ConnectorHostTool.FileStat:
                 return this.#contract(tool, {
                     path: this.#nonEmpty,
+                    additionalPaths: this.#additionalPaths(bounds),
                     follow: this.#boolean,
-                }, ['follow']);
+                }, ['additionalPaths', 'follow']);
             case ConnectorHostTool.DirectoryList:
                 return this.#contract(tool, {
                     path: this.#nonEmpty,
+                    additionalPaths: this.#additionalPaths(bounds),
                     offset: this.#integer(0, 1000000),
                     maximumEntries: this.#integer(1, bounds.directoryEntries),
-                }, ['offset', 'maximumEntries']);
+                }, ['additionalPaths', 'offset', 'maximumEntries'], null, [ConnectorHostArgumentRule.DirectoryPage]);
             case ConnectorHostTool.DirectoryCreate:
             case ConnectorHostTool.FileRemove:
                 return this.#contract(tool, {
@@ -297,6 +310,16 @@ export class ConnectorHostArgumentContracts {
                 this.#alternative(['shell', 'command']),
             ],
         });
+    }
+    /** The required first path already uses one place in the transport's directory budget. */
+    static #additionalPaths(bounds) {
+        return {
+            kind: Kind.TextList,
+            nullable: false,
+            item: this.#nonEmpty,
+            maxItems: bounds.directoryEntries - 1,
+            unique: false,
+        };
     }
     /** Snapshot preconditions name an opened file's identity, exact size and modification time. */
     static #snapshot() {

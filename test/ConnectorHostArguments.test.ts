@@ -4,17 +4,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+    ConnectorHostErrorCode,
     ConnectorHostLimits,
+    ConnectorHostOutcome,
     ConnectorHostPlatform,
     ConnectorHostTool,
+    type ConnectorHostPathBatch,
+    type ConnectorHostResponse,
 } from '../dist/protocol/ConnectorHost.js';
-import { ConnectorHostArgumentContracts } from '../dist/protocol/ConnectorHostArgumentContract.js';
+import {
+    ConnectorHostArgumentContracts,
+    type ConnectorHostArgumentBounds,
+} from '../dist/protocol/ConnectorHostArgumentContract.js';
 import { ConnectorHostArgumentSchema } from '../dist/protocol/ConnectorHostArgumentSchema.js';
 import { ConnectorHostArgumentShape } from '../dist/protocol/ConnectorHostArgumentShape.js';
 import {
     ConnectorHostArgumentValidation,
     type ConnectorHostArgumentCheck,
 } from '../dist/protocol/ConnectorHostArgumentValidation.js';
+import { ConnectorHostCodec } from '../dist/protocol/ConnectorHostCodec.js';
 import { ConnectorHostKeyChord } from '../dist/protocol/ConnectorHostKeyChord.js';
 import { McpStdioLaunch, type McpStdioFields } from '../dist/protocol/McpStdioLaunch.js';
 import {
@@ -453,6 +461,168 @@ test('host arguments are refused with the field named, and accepted forms pass',
         );
         assert.equal(result.valid ? null : result.message, entry.rejection, entry.tool);
     }
+});
+
+test('list and stat preserve every path in order, including duplicates and empty batches', (): void => {
+    const bounds: ConnectorHostArgumentBounds = {
+        ...ConnectorHostArgumentContracts.paired,
+        directoryEntries: 4,
+    };
+    for (const tool of [ConnectorHostTool.DirectoryList, ConnectorHostTool.FileStat]) {
+        const options: Readonly<Record<string, number | boolean>> =
+            tool === ConnectorHostTool.DirectoryList
+                ? { offset: 7, maximumEntries: 1 }
+                : { follow: false };
+        for (const additionalPaths of [undefined, [], ['b', 'a', 'b']]) {
+            const result: ConnectorHostArgumentCheck = ConnectorHostArgumentValidation.check(
+                tool,
+                {
+                    path: 'a',
+                    ...options,
+                    ...(additionalPaths === undefined ? {} : { additionalPaths }),
+                },
+                bounds,
+            );
+            assert.ok(result.valid);
+            assert.equal(result.arguments.text('path'), 'a');
+            assert.deepEqual(result.arguments.list('additionalPaths'), additionalPaths ?? []);
+            assert.equal(
+                result.arguments.present('additionalPaths'),
+                additionalPaths !== undefined,
+            );
+        }
+        assert.deepEqual(
+            ConnectorHostArgumentValidation.check(tool, { additionalPaths: ['b'] }, bounds),
+            {
+                valid: false,
+                message: `${tool} requires path`,
+            },
+        );
+        assert.deepEqual(
+            ConnectorHostArgumentValidation.check(
+                tool,
+                { path: 'a', additionalPaths: ['b', 'c', 'd', 'e'] },
+                bounds,
+            ),
+            {
+                valid: false,
+                message: 'additionalPaths must hold at most 3 items',
+            },
+        );
+        assert.deepEqual(ConnectorHostArgumentSchema.of(tool, bounds), {
+            type: 'object',
+            properties: {
+                path: { type: 'string', minLength: 1 },
+                additionalPaths: {
+                    type: 'array',
+                    items: { type: 'string', minLength: 1 },
+                    maxItems: 3,
+                },
+                ...(tool === ConnectorHostTool.DirectoryList
+                    ? {
+                          offset: { type: 'integer', minimum: 0, maximum: 1000000 },
+                          maximumEntries: {
+                              type: 'integer',
+                              minimum: 1,
+                              maximum: bounds.directoryEntries,
+                          },
+                      }
+                    : { follow: { type: 'boolean' } }),
+            },
+            required: ['path'],
+            additionalProperties: false,
+        });
+    }
+});
+
+test('each additional path follows the original text contract on exactly two tools', (): void => {
+    const bounds: ConnectorHostArgumentBounds = ConnectorHostArgumentContracts.paired;
+    for (const tool of Object.values(ConnectorHostTool)) {
+        const supportsPaths: boolean =
+            tool === ConnectorHostTool.DirectoryList || tool === ConnectorHostTool.FileStat;
+        assert.equal(
+            Object.hasOwn(
+                ConnectorHostArgumentContracts.of(tool, bounds).fields,
+                'additionalPaths',
+            ),
+            supportsPaths,
+        );
+        if (!supportsPaths) {
+            continue;
+        }
+        for (const invalid of [
+            null,
+            'a',
+            {},
+            [1],
+            ['b', ''],
+            ['b', 'private\0name'],
+            ['x'.repeat(ConnectorHostArgumentContracts.textLength + 1)],
+        ]) {
+            const result: ConnectorHostArgumentCheck = ConnectorHostArgumentValidation.check(
+                tool,
+                { path: 'a', additionalPaths: invalid },
+                bounds,
+            );
+            assert.ok(!result.valid);
+            assert.ok(result.message.startsWith('additionalPaths'));
+            assert.ok(!result.message.includes('private'));
+        }
+    }
+});
+
+test('directories share one transport page while scalar page sizes stay unchanged', (): void => {
+    for (const directoryEntries of [ConnectorHostLimits.directoryEntries, 1000]) {
+        const bounds: ConnectorHostArgumentBounds = {
+            ...ConnectorHostArgumentContracts.paired,
+            directoryEntries,
+        };
+        function check(
+            fields: Readonly<Record<string, number | readonly string[]>>,
+        ): ConnectorHostArgumentCheck {
+            return ConnectorHostArgumentValidation.check(
+                ConnectorHostTool.DirectoryList,
+                { path: 'a', ...fields },
+                bounds,
+            );
+        }
+        assert.equal(
+            ConnectorHostArgumentContracts.directoryPageSize(bounds, 1),
+            Math.min(100, directoryEntries),
+        );
+        assert.ok(check({ maximumEntries: directoryEntries }).valid);
+        assert.ok(check({ additionalPaths: [], maximumEntries: directoryEntries }).valid);
+        const additionalPaths: readonly string[] = ['b', 'c'];
+        const share: number = Math.floor(directoryEntries / 3);
+        assert.equal(ConnectorHostArgumentContracts.directoryPageSize(bounds, 3), share);
+        assert.ok(check({ additionalPaths }).valid);
+        assert.ok(check({ additionalPaths, maximumEntries: share }).valid);
+        assert.deepEqual(check({ additionalPaths, maximumEntries: share + 1 }), {
+            valid: false,
+            message: `maximumEntries must be at most ${share} per directory for this batch`,
+        });
+    }
+});
+
+test('the signed host response preserves indexed successes and public per-path errors', (): void => {
+    const batch: ConnectorHostPathBatch<Readonly<Record<string, string>>> = {
+        results: [
+            { index: 0, value: { size: '9007199254740993' } },
+            { index: 1, errorCode: ConnectorHostErrorCode.NotFound },
+            { index: 2, value: { size: '9007199254740993' } },
+        ],
+    };
+    const resultJson: string = JSON.stringify(batch);
+    const response: ConnectorHostResponse = ConnectorHostCodec.response({
+        outcome: ConnectorHostOutcome.Succeeded,
+        errorCode: null,
+        resultJson,
+    });
+    assert.equal(response.resultJson, resultJson);
+    assert.equal(
+        ConnectorHostCodec.responseCommitment(response),
+        JSON.stringify([response.outcome, null, resultJson]),
+    );
 });
 
 test('rejection messages never repeat supplied values', (): void => {

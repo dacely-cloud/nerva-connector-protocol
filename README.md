@@ -41,6 +41,25 @@ fails at once instead of after a round trip. `protocol/ConnectorHostArgumentShap
 model reads (`{path,offset?:"n",maximumBytes?:n}`) and `protocol/ConnectorHostArgumentSchema.js` the JSON Schema for MCP
 discovery.
 
+### Reading several paths
+
+`file_stat` and `directory_list` accept a required `path` and an optional `additionalPaths` array.
+Each path follows the same nonempty text rules. The transport's `directoryEntries` budget counts the
+first path and every additional path, including duplicates. The same `follow` option applies to every
+stat, and the same `offset` and `maximumEntries` apply to each directory. When listing several
+directories, each gets at most `floor(directoryEntries / pathCount)` entries. Omitting
+`maximumEntries` uses that share. Each directory has its own `nextOffset` for continuation.
+
+Omitting `additionalPaths` or sending `[]` keeps the single-path response. A nonempty array requests
+a `ConnectorHostPathBatch<Value>` in the existing signed response. The `results` array has one entry
+per input, in order. Index zero refers to `path`. Each entry carries either the usual single-path
+`value` or a public `ConnectorHostErrorCode`. For example, a listing that succeeds for the first path
+and cannot find the second can return this result.
+
+```json
+{"results":[{"index":0,"value":{"entries":[],"nextOffset":null}},{"index":1,"errorCode":"not-found"}]}
+```
+
 ## Host stdio channel
 
 `protocol/ConnectorHostStdio.js` declares the streaming stdio channel to a started host process: the authority's
