@@ -75,7 +75,7 @@ export declare const ConnectorHostErrorCode: {
 };
 /** Finite public code values are independent from whether prior effects are known. */
 export type ConnectorHostErrorCode = (typeof ConnectorHostErrorCode)[keyof typeof ConnectorHostErrorCode];
-/** The ordinary result of one successful directory listing or file stat, at its input position. */
+/** The ordinary result of one successful listing, stat or read, at its input position. */
 export interface ConnectorHostPathSuccess<Value> {
     readonly index: number;
     readonly value: Value;
@@ -90,7 +90,7 @@ export interface ConnectorHostPathFailure {
 /** One result for each occurrence of a path, including duplicates. */
 export type ConnectorHostPathResult<Value> = ConnectorHostPathSuccess<Value> | ConnectorHostPathFailure;
 /**
- * A directory listing or file stat with nonempty `additionalPaths` returns this object in `resultJson`.
+ * A directory listing, file stat or file read with nonempty `additionalPaths` returns this object in `resultJson`.
  * Index zero is `path`, followed by each additional path in request order. An absent or empty list
  * keeps the ordinary single-path result.
  */
@@ -237,7 +237,7 @@ export declare class ConnectorHostLimits {
     static readonly chunkBytes: number;
     /**
      * Largest output window per stream of one `process_read` or waited `process_write` to a connector that reports
-     * `process-output-wide`.
+     * `process-output-wide`. A grouped `file_read` shares one such window across all its paths.
      *
      * @remarks
      * Both streams at this size, base64 encoded, stay well inside {@link ConnectorHostLimits.resultBytes}, so a large

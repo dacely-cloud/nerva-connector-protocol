@@ -535,11 +535,13 @@ test('list and stat preserve every path in order, including duplicates and empty
     }
 });
 
-test('each additional path follows the original text contract on exactly two tools', (): void => {
+test('only list, stat and read accept additional paths with the original text contract', (): void => {
     const bounds: ConnectorHostArgumentBounds = ConnectorHostArgumentContracts.paired;
     for (const tool of Object.values(ConnectorHostTool)) {
         const supportsPaths: boolean =
-            tool === ConnectorHostTool.DirectoryList || tool === ConnectorHostTool.FileStat;
+            tool === ConnectorHostTool.DirectoryList ||
+            tool === ConnectorHostTool.FileStat ||
+            tool === ConnectorHostTool.FileRead;
         assert.equal(
             Object.hasOwn(
                 ConnectorHostArgumentContracts.of(tool, bounds).fields,
@@ -602,6 +604,102 @@ test('directories share one transport page while scalar page sizes stay unchange
             message: `maximumEntries must be at most ${share} per directory for this batch`,
         });
     }
+});
+
+test('a pinned read still accepts one path and refuses to reuse its snapshot across files', (): void => {
+    const bounds: ConnectorHostArgumentBounds = ConnectorHostArgumentContracts.pairedWide;
+    const tool: ConnectorHostTool = ConnectorHostTool.FileRead;
+    const snapshot: Readonly<Record<string, string>> = {
+        identity: 'fixture',
+        size: '9007199254740993',
+        modifiedAtNs: '-7',
+    };
+    for (const additionalPaths of [undefined, []]) {
+        const result: ConnectorHostArgumentCheck = ConnectorHostArgumentValidation.check(
+            tool,
+            {
+                path: 'a',
+                maximumBytes: bounds.chunkBytes,
+                snapshot,
+                ...(additionalPaths === undefined ? {} : { additionalPaths }),
+            },
+            bounds,
+        );
+        assert.ok(result.valid);
+        assert.equal(result.arguments.record('snapshot').decimal('size'), 9007199254740993n);
+        assert.deepEqual(result.arguments.list('additionalPaths'), []);
+    }
+    assert.deepEqual(
+        ConnectorHostArgumentValidation.check(
+            tool,
+            { path: 'a', additionalPaths: ['a'], snapshot },
+            bounds,
+        ),
+        { valid: false, message: 'snapshot cannot be used with nonempty additionalPaths' },
+    );
+    assert.equal(
+        ConnectorHostArgumentShape.of(tool, bounds),
+        '{path,additionalPaths?:[text],offset?:"n",maximumBytes?:n,snapshot?:{identity,size:"n",modifiedAtNs:"n"}}',
+    );
+});
+
+test('file reads share an output window and retain the scalar byte limit and exact offset', (): void => {
+    const tool: ConnectorHostTool = ConnectorHostTool.FileRead;
+    for (const bounds of [
+        ConnectorHostArgumentContracts.paired,
+        ConnectorHostArgumentContracts.pairedWide,
+    ]) {
+        assert.equal(ConnectorHostArgumentContracts.fileReadLimit(bounds, 1), bounds.chunkBytes);
+        for (const count of [2, 3, 8, 9, 42, bounds.directoryEntries]) {
+            const additionalPaths: readonly string[] = Array.from(
+                { length: count - 1 },
+                (_item: unknown, index: number): string => String(index % 3),
+            );
+            const total: number = bounds.outputBytes ?? bounds.chunkBytes;
+            const share: number = Math.min(bounds.chunkBytes, Math.floor(total / count));
+            assert.equal(ConnectorHostArgumentContracts.fileReadLimit(bounds, count), share);
+            for (const maximumBytes of [undefined, share, share + 1]) {
+                const result: ConnectorHostArgumentCheck = ConnectorHostArgumentValidation.check(
+                    tool,
+                    {
+                        path: '0',
+                        additionalPaths,
+                        offset: '9007199254740993',
+                        ...(maximumBytes === undefined ? {} : { maximumBytes }),
+                    },
+                    bounds,
+                );
+                if (maximumBytes === share + 1) {
+                    assert.ok(!result.valid);
+                    assert.ok(result.message.startsWith('maximumBytes'));
+                    continue;
+                }
+                assert.ok(result.valid);
+                assert.equal(result.arguments.decimal('offset'), 9007199254740993n);
+                assert.deepEqual(result.arguments.list('additionalPaths'), additionalPaths);
+                assert.equal(
+                    result.arguments.optionalInteger('maximumBytes', undefined),
+                    maximumBytes,
+                );
+            }
+        }
+        const tooMany: readonly string[] = Array<string>(bounds.directoryEntries).fill('a');
+        assert.ok(
+            !ConnectorHostArgumentValidation.check(
+                tool,
+                { path: 'a', additionalPaths: tooMany },
+                bounds,
+            ).valid,
+        );
+    }
+    assert.deepEqual(
+        ConnectorHostArgumentValidation.check(
+            tool,
+            { path: 'a', additionalPaths: ['b', 'c'] },
+            { chunkBytes: 2, directoryEntries: 3 },
+        ),
+        { valid: false, message: 'additionalPaths must leave at least one byte per file' },
+    );
 });
 
 test('the signed host response preserves indexed successes and public per-path errors', (): void => {
@@ -772,7 +870,7 @@ test('process reads and writes may wait a bounded time for output', (): void => 
     }
 });
 
-test('a wide output window is accepted only under the wide bounds, and only for process output', (): void => {
+test('wide bounds increase process windows while one file keeps its ordinary chunk size', (): void => {
     const check = (
         tool: ConnectorHostTool,
         value: Readonly<Record<string, unknown>>,

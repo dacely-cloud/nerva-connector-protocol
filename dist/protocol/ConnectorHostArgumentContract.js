@@ -9,6 +9,8 @@ export const ConnectorHostArgumentRule = {
     Bytes: 'bytes',
     /** The pages of all requested directories together fit one transport page. */
     DirectoryPage: 'directory-page',
+    /** Reads of multiple files share one output window and cannot use a single-file snapshot. */
+    FileReadWindow: 'file-read-window',
     /** `key` is one key, or a modifier chord when `action` is press. */
     KeyChord: 'key-chord',
     /** An `offset` other than `"0"` is accepted only with mode `update`. */
@@ -78,6 +80,17 @@ export class ConnectorHostArgumentContracts {
         return pathCount === 1
             ? Math.min(100, bounds.directoryEntries)
             : Math.floor(bounds.directoryEntries / pathCount);
+    }
+    /**
+     * Largest byte window per file for a validated path count, including the first file.
+     * A grouped read shares the transport's output window and keeps the ordinary per-file limit.
+     */
+    static fileReadLimit(bounds, pathCount) {
+        if (pathCount === 1) {
+            return bounds.chunkBytes;
+        }
+        const total = bounds.outputBytes ?? bounds.chunkBytes;
+        return Math.min(bounds.chunkBytes, Math.floor(total / pathCount));
     }
     /** The contract of one tool under the given transport bounds. */
     static of(tool, bounds) {
@@ -179,10 +192,11 @@ export class ConnectorHostArgumentContracts {
             case ConnectorHostTool.FileRead:
                 return this.#contract(tool, {
                     path: this.#nonEmpty,
+                    additionalPaths: this.#additionalPaths(bounds),
                     offset: this.#decimal,
                     maximumBytes: chunk,
                     snapshot: this.#snapshot(),
-                }, ['offset', 'maximumBytes', 'snapshot']);
+                }, ['additionalPaths', 'offset', 'maximumBytes', 'snapshot'], null, [ConnectorHostArgumentRule.FileReadWindow]);
             case ConnectorHostTool.FileDigest:
                 return this.#contract(tool, { path: this.#nonEmpty, snapshot: this.#snapshot() });
             case ConnectorHostTool.FileWrite:

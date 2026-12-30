@@ -233,6 +233,7 @@ export class ConnectorHostArgumentValidation {
             return `${path} must not contain NUL characters`;
         }
         if (
+            field.excludes.length > 0 &&
             Array.from(field.excludes).some((character: string): boolean =>
                 value.includes(character),
             )
@@ -366,6 +367,9 @@ export class ConnectorHostArgumentValidation {
                 case ConnectorHostArgumentRule.DirectoryPage:
                     rejection = this.#directoryPage(values, bounds);
                     break;
+                case ConnectorHostArgumentRule.FileReadWindow:
+                    rejection = this.#fileReadWindow(values, bounds);
+                    break;
                 case ConnectorHostArgumentRule.KeyChord:
                     rejection = this.#key(values);
                     break;
@@ -399,6 +403,31 @@ export class ConnectorHostArgumentValidation {
             : this.#reject(
                   `maximumEntries must be at most ${maximum} per directory for this batch`,
               );
+    }
+
+    /** Snapshot identity and size describe one file. A group can only use unpinned reads. */
+    static #fileReadWindow(
+        values: Readonly<Record<string, unknown>>,
+        bounds: ConnectorHostArgumentBounds,
+    ): ConnectorHostArgumentRejected | null {
+        const additional: unknown = values['additionalPaths'];
+        if (!Array.isArray(additional) || additional.length === 0) {
+            return null;
+        }
+        if (values['snapshot'] !== undefined) {
+            return this.#reject('snapshot cannot be used with nonempty additionalPaths');
+        }
+        const maximum: number = ConnectorHostArgumentContracts.fileReadLimit(
+            bounds,
+            additional.length + 1,
+        );
+        if (maximum < 1) {
+            return this.#reject('additionalPaths must leave at least one byte per file');
+        }
+        const bytes: unknown = values['maximumBytes'];
+        return typeof bytes !== 'number' || bytes <= maximum
+            ? null
+            : this.#reject(`maximumBytes must be at most ${maximum} per file for this batch`);
     }
 
     static #bytes(

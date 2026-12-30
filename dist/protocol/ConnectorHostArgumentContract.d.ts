@@ -24,6 +24,8 @@ export declare const ConnectorHostArgumentRule: {
     readonly Bytes: 'bytes';
     /** The pages of all requested directories together fit one transport page. */
     readonly DirectoryPage: 'directory-page';
+    /** Reads of multiple files share one output window and cannot use a single-file snapshot. */
+    readonly FileReadWindow: 'file-read-window';
     /** `key` is one key, or a modifier chord when `action` is press. */
     readonly KeyChord: 'key-chord';
     /** An `offset` other than `"0"` is accepted only with mode `update`. */
@@ -43,9 +45,9 @@ export interface ConnectorHostArgumentContract {
 export interface ConnectorHostArgumentBounds {
     /** Largest `maximumBytes` and largest decoded `data` payload. */
     readonly chunkBytes: number;
-    /** Largest directory page and largest number of paths in one listing or stat request. */
+    /** Largest directory page and largest number of paths in one listing, stat or read request. */
     readonly directoryEntries: number;
-    /** Largest output window of a process read or waited write; {@link chunkBytes} when absent. */
+    /** Output window for a process stream or a group of file reads. Defaults to {@link chunkBytes}. */
     readonly outputBytes?: number;
 }
 /**
@@ -72,6 +74,11 @@ export declare class ConnectorHostArgumentContracts {
      * Multiple paths share one transport page equally. A single directory keeps its original default.
      */
     static directoryPageSize(bounds: ConnectorHostArgumentBounds, pathCount: number): number;
+    /**
+     * Largest byte window per file for a validated path count, including the first file.
+     * A grouped read shares the transport's output window and keeps the ordinary per-file limit.
+     */
+    static fileReadLimit(bounds: ConnectorHostArgumentBounds, pathCount: number): number;
     /** The contract of one tool under the given transport bounds. */
     static of(tool: ConnectorHostTool, bounds: ConnectorHostArgumentBounds): ConnectorHostArgumentContract;
 }

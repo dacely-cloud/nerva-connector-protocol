@@ -89,7 +89,7 @@ export class ConnectorHostLimits {
     static chunkBytes = 32768;
     /**
      * Largest output window per stream of one `process_read` or waited `process_write` to a connector that reports
-     * `process-output-wide`.
+     * `process-output-wide`. A grouped `file_read` shares one such window across all its paths.
      *
      * @remarks
      * Both streams at this size, base64 encoded, stay well inside {@link ConnectorHostLimits.resultBytes}, so a large

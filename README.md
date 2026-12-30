@@ -38,17 +38,23 @@ arguments versus shell with command, and bounds. `protocol/ConnectorHostArgument
 them and returns the first violation as a message that names the field and never repeats a supplied value.
 Nerva Connector enforces these contracts on every call, and a client checks them before submitting so a malformed call
 fails at once instead of after a round trip. `protocol/ConnectorHostArgumentShape.js` renders the compact notation a
-model reads (`{path,offset?:"n",maximumBytes?:n}`) and `protocol/ConnectorHostArgumentSchema.js` the JSON Schema for MCP
+model reads (`{path,additionalPaths?:[text],follow?:bool}`) and `protocol/ConnectorHostArgumentSchema.js` the JSON Schema for MCP
 discovery.
 
 ### Reading several paths
 
-`file_stat` and `directory_list` accept a required `path` and an optional `additionalPaths` array.
+`file_stat`, `directory_list` and `file_read` accept a required `path` and an optional `additionalPaths` array.
 Each path follows the same nonempty text rules. The transport's `directoryEntries` budget counts the
 first path and every additional path, including duplicates. The same `follow` option applies to every
 stat, and the same `offset` and `maximumEntries` apply to each directory. When listing several
 directories, each gets at most `floor(directoryEntries / pathCount)` entries. Omitting
 `maximumEntries` uses that share. Each directory has its own `nextOffset` for continuation.
+
+For a grouped `file_read`, the same decimal `offset` and integer `maximumBytes` apply to every file.
+The files share the transport's `outputBytes` window, or `chunkBytes` when no wider window is available.
+Each file can read at most `min(chunkBytes, floor(window / pathCount))` bytes. Omitting `maximumBytes`
+uses the smaller of this share and the ordinary read default. A `snapshot` pins a single file, so a
+request with a snapshot must omit `additionalPaths` or send an empty array.
 
 Omitting `additionalPaths` or sending `[]` keeps the single-path response. A nonempty array requests
 a `ConnectorHostPathBatch<Value>` in the existing signed response. The `results` array has one entry
